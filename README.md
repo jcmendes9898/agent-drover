@@ -23,10 +23,12 @@ You can also skip the plan and go straight to execution. Agents never write to G
 
 That means the skill cannot choose its model. It uses whatever that chat is already using, so pick the model before you start, with `/model`:
 
-| Chat | Recommended | Also fine | Asks you first |
+| Chat | Recommended | Stronger option | Asks you first |
 |---|---|---|---|
 | Claude Code | Sonnet 5.6, effort high | Opus 5.6 | Haiku, and any model not listed in the configuration |
 | Codex | gpt-6.1-terra, effort high | gpt-6.2-sol | gpt-6-luna, and any model not listed in the configuration |
+
+The recommended model is enough for most work, because the coordinator plans the flow and passes messages while other agents write the code. The stronger one helps with large or unclear requests, and uses more of your quota.
 
 Every other agent is started by the skill with the model set in the [configuration](#configuration).
 
