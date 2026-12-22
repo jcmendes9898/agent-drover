@@ -39,6 +39,7 @@ class Base(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
         self.file = self.tmp / "conf" / "agents.toml"
+        os.environ.pop("CODEX_THREAD_ID", None)  # these tests act as a Claude Code chat
         env = mock.patch.dict(os.environ, {"DROVER_CONFIG": str(self.file), "DROVER_HOME": str(self.tmp / "home")})
         env.start()
         self.addCleanup(env.stop)

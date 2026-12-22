@@ -201,6 +201,8 @@ def herdr(*args, timeout=None):
         raise HerdrError(f"herdr {' '.join(args[:2])} timed out", "timeout")
     if p.returncode != 0:
         code, msg = None, (p.stderr or p.stdout).strip()
+        if "Operation not permitted" in msg and os.environ.get("CODEX_SANDBOX"):
+            msg += " (the Codex sandbox blocks Herdr: request approval to run orch outside the sandbox)"
         try:
             err = json.loads(p.stderr.strip() or p.stdout)
             e = err.get("error", err) if isinstance(err, dict) else {}
@@ -577,6 +579,7 @@ def cmd_init(a):
         "created": now(), "updated": now(), "phase": "intake", "mode": None,
         "iteration": 1, "iterations": {"1": {"started": now(), "baseline": None}},
         "name_prefix": a.name_prefix or "", "plan_sha256": None,
+        "coordinator": {"engine": chat_engine()}, "notices": [], "watchers": {},
         "herdr": {"tabs": {}, "tab_panes": {}, "coordinator_pane": os.environ.get("HERDR_PANE_ID"),
                   "panel_pane": None},
         "agents": {}, "tasks": {}, "task_order": [], "runner_requests": {}, "seq": 0, "counters": {},
@@ -1185,53 +1188,209 @@ def result_ready(run_path, state, tid):
             and h.get("status") in RESULT_STATUSES)
 
 
-def cmd_watch(a):
-    """Blocking watcher. The coordinator runs it with run_in_background.
+def watch_once(path, target, timeout):
+    """Wait until the agent of a task or runner request settles, then collect. Returns (status, exit code, line).
 
     A task is closed only from a valid result file, never from the Herdr state alone.
     """
-    run = Run(resolve_run(a.run))
+    run = Run(path)
     st = load_state(run.path)
-    is_req = a.id in st["runner_requests"]
-    agent = (st["runner_requests"][a.id].get("runner") if is_req else st["tasks"].get(a.id, {}).get("agent"))
+    is_req = target in st["runner_requests"]
+    agent = (st["runner_requests"][target].get("runner") if is_req else st["tasks"].get(target, {}).get("agent"))
     if not agent:
-        raise OrchError(f"{a.id} has no agent")
-    hstate = wait_agent(agent, a.timeout)
-    if hstate not in ("timeout", "blocked") and not is_req and st["tasks"][a.id]["phase"] != "done":
+        raise OrchError(f"{target} has no agent")
+    hstate = wait_agent(agent, timeout)
+    if hstate not in ("timeout", "blocked") and not is_req and st["tasks"][target]["phase"] != "done":
         # The agent may settle a moment before the result header is written.
         for _ in range(RESULT_RETRIES):
-            if result_ready(run.path, load_state(run.path), a.id):
+            if result_ready(run.path, load_state(run.path), target):
                 break
             time.sleep(RESULT_RETRY_SECONDS)
     with run.locked():
-        run.event("watch-wake", target=a.id, agent=agent, herdr_state=hstate)
+        run.event("watch-wake", target=target, agent=agent, herdr_state=hstate)
         ag = run.state["agents"][agent]
         code = 0
         if hstate == "timeout":
-            run.event("timeout", target=a.id, agent=agent)
+            run.event("timeout", target=target, agent=agent)
             status = "timeout"
             code = EXIT_TIMEOUT
         elif hstate == "blocked":
             reason = classify_blocker(read_agent(agent))
             ag.update(state="blocked", blocked_reason=reason)
             if is_req:
-                run.state["runner_requests"][a.id]["state"] = "blocked"
+                run.state["runner_requests"][target]["state"] = "blocked"
             else:
-                run.state["tasks"][a.id]["phase"] = "blocked"
-            run.event("agent-blocked", target=a.id, agent=agent, reason=reason)
+                run.state["tasks"][target]["phase"] = "blocked"
+            run.event("agent-blocked", target=target, agent=agent, reason=reason)
             status, code = f"blocked ({reason})", EXIT_BLOCKED
         elif is_req:
-            status = collect_runner(run, a.id)
+            status = collect_runner(run, target)
         else:
-            status = collect_task(run, a.id)
+            status = collect_task(run, target)
             if status not in RESULT_STATUSES and status != "duplicate":
                 ag.update(state="blocked", blocked_reason="idle without result")
-                run.event("idle-without-result", task=a.id, agent=agent, herdr_state=hstate, result=status)
+                run.event("idle-without-result", task=target, agent=agent, herdr_state=hstate, result=status)
                 status, code = f"idle without result ({status}; herdr {hstate}): inspect the pane", EXIT_BLOCKED
         line = status_line(run.state)
+    return status, code, line
+
+
+def cmd_watch(a):
+    """Claude Code runs it in background and wakes up when it ends. Codex needs `--notify`."""
+    path = resolve_run(a.run)
+    if a.notify:
+        return start_watcher(path, a.id, a.timeout)
+    if a.notify_child:
+        return watch_and_notify(path, a.id, a.timeout)
+    status, code, line = watch_once(path, a.id, a.timeout)
     print(f"{a.id}: {status}")
     print(line)
     return code
+
+
+# ---------------------------------------------------------------- notices to a Codex coordinator
+#
+# A finished background command does not wake a Codex chat. A detached watcher writes to the chat instead.
+# The text a person is typing there must never be sent or lost, so a notice goes out only when the
+# composer is seen empty twice in a row. Any doubt means waiting.
+
+NOTICE_POLL_SECONDS = 2
+NOTICE_SETTLE_SECONDS = 0.6
+SGR_RE = re.compile(r"\x1b\[([0-9;]*)m")
+
+
+def chat_engine():
+    """Engine of the chat that runs this command."""
+    return "codex" if os.environ.get("CODEX_THREAD_ID") else "claude"
+
+
+def composer_empty(screen):
+    """True only when the Codex composer shows nothing but its dimmed hint."""
+    lines = [x for x in screen.splitlines() if "›" in x]
+    if not lines:
+        return False
+    dim, hint, typed = False, "", ""
+    for i, part in enumerate(SGR_RE.split(lines[-1].rpartition("›")[2])):
+        if i % 2:  # style codes; a colour such as 38;2;r;g;b also holds a 2, so only a bare one counts
+            dim = part == "2" or (dim and part not in ("", "0", "22"))
+        elif dim:
+            hint += part
+        else:
+            typed += part
+    return bool(hint.strip()) and not typed.strip()
+
+
+def chat_is_free(pane):
+    for look in range(2):
+        if look:
+            time.sleep(NOTICE_SETTLE_SECONDS)
+        if agent_status(herdr("agent", "get", pane)) not in ("idle", "done"):
+            return False
+        if not composer_empty(herdr("agent", "read", pane, "--source", "visible", "--format", "ansi").get("text", "")):
+            return False
+    return True
+
+
+def add_notice(path, target, status):
+    run = Run(path)
+    with run.locked():
+        run.state.setdefault("notices", []).append({"target": target, "status": status, "state": "pending", "ts": now()})
+        run.event("notice", target=target, status=status)
+
+
+def set_notices(path, old, new):
+    """Move the notices in state `old` to `new`; returns them."""
+    run = Run(path)
+    with run.locked():
+        moved = [n for n in run.state.get("notices", []) if n["state"] == old]
+        for n in moved:
+            n["state"] = new
+        if moved:
+            run.event("notices-" + new, targets=[n["target"] for n in moved])
+    return moved
+
+
+def deliver_notices(path):
+    """Send every pending notice to the coordinator chat, once. Returns when none is left or the chat is gone."""
+    with open(Path(path) / ".notify.lock", "a") as lock:  # one sender at a time
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        while True:
+            st = load_state(path)
+            if st.get("coordinator", {}).get("engine") != "codex" \
+                    or not any(n["state"] == "pending" for n in st.get("notices", [])):
+                return
+            pane = st["herdr"]["coordinator_pane"]
+            try:
+                if chat_is_free(pane):
+                    sent = set_notices(path, "pending", "sending")
+                    if not sent:
+                        return
+                    herdr("agent", "prompt", pane, f"$agent-drover Run {path}: "
+                          + "; ".join(f"{n['target']}: {n['status']}" for n in sent)
+                          + ". Continue the dispatch loop.")
+                    set_notices(path, "sending", "sent")
+                    return
+            except HerdrError as e:
+                set_notices(path, "sending", "pending")
+                if e.herdr_code == "agent_not_found":
+                    return  # chat closed: `resume` shows what is left
+            time.sleep(NOTICE_POLL_SECONDS)
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except (OSError, TypeError):
+        return False
+
+
+def start_watcher(path, target, timeout):
+    """Start a detached watcher for one task and return at once."""
+    run = Run(path)
+    st = load_state(path)
+    if st.get("coordinator", {}).get("engine") != "codex":
+        raise OrchError("--notify is for a Codex coordinator. In Claude Code run `watch` in background")
+    herdr("agent", "get", st["herdr"]["coordinator_pane"])  # fails here, not later in the detached process
+    with run.locked():
+        if alive(run.state.setdefault("watchers", {}).get(target)):
+            print(f"{target}: already being watched")
+            return 0
+        with open(run.path / "watchers.log", "a") as log:
+            p = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "watch", str(path), target,
+                                  "--timeout", str(timeout), "--notify-child"],
+                                 stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+        run.state["watchers"][target] = p.pid
+    print(f"{target}: watching. This chat gets a message when it settles; end your turn")
+    return 0
+
+
+def watch_and_notify(path, target, timeout):
+    try:
+        status, code, _ = watch_once(path, target, timeout)
+    except OrchError as e:
+        status, code = f"watcher failed ({e})", e.code
+    run = Run(path)
+    with run.locked():
+        run.state.setdefault("watchers", {}).pop(target, None)
+    if status != "duplicate":
+        add_notice(path, target, status)
+    deliver_notices(path)
+    return code
+
+
+def register_coordinator(path):
+    """The chat that resumes a run becomes its coordinator. Prints the notices the old chat never got."""
+    run = Run(path)
+    with run.locked():
+        run.state["coordinator"] = {"engine": chat_engine()}
+        run.state["herdr"]["coordinator_pane"] = os.environ.get("HERDR_PANE_ID")
+        run.event("coordinator", engine=chat_engine(), pane=os.environ.get("HERDR_PANE_ID"))
+    # "sending" means the sender died halfway: showing it twice is better than losing it.
+    for n in set_notices(path, "sending", "sent") + set_notices(path, "pending", "sent"):
+        print(f"undelivered: {n['target']}: {n['status']}")
+
+
 
 
 # ---------------------------------------------------------------- runners
@@ -1434,12 +1593,15 @@ def cmd_status(a):
 
 
 def cmd_resume(a):
-    """List non-terminal work and the next action for each item. Read-only."""
+    """List non-terminal work and the next action for each item, and make this chat the coordinator."""
     path = resolve_run(a.run)
+    if not a.offline:
+        register_coordinator(path)
     st = load_state(path)
     print(f"run {st['run_id']} phase={st['phase']} iteration={st['iteration']} mode={st['mode']}")
     print(f"read: {path / 'handoff.md'}, {path / 'events.jsonl'} (last events below)")
     print(f"panel: {st.get('herdr', {}).get('panel_mode') or 'kitty'} (reopen: orch open-panel <run>, same mode)")
+    how = "run `watch --notify`" if st.get("coordinator", {}).get("engine") == "codex" else "run `watch` in background"
     live = None
     if not a.offline:
         try:
@@ -1460,7 +1622,7 @@ def cmd_resume(a):
             nxt = "check agent with herdr (offline mode)"
         elif alive:
             hs = agent_status({"result": {"agent": live[ag]}})
-            nxt = f"agent alive ({hs}): run `watch` in background, or `collect` if idle"
+            nxt = f"agent alive ({hs}): {how}, or `collect` if idle"
         else:
             nxt = ("agent gone: compare scope with `changed`, read results file, then `brief` a new attempt "
                    "telling the worker to verify partial work and continue from the last checked step")
@@ -1498,7 +1660,7 @@ def cmd_config(a):
         print(f"rule:     {r}")
     for name, ag in cfg["agents"].items():
         if name == "coordinator":
-            kind, head = "claude", "the chat where you call the skill (its model is set there)"
+            kind, head = chat_engine(), "the chat where you call the skill (its model is set there)"
         else:
             p = config.launch_profile(cfg, name)
             kind, head = p["kind"], f"{p['kind']} {p['model']} {p['effort']}"
@@ -1511,6 +1673,10 @@ def cmd_config(a):
 def cmd_coordinator(a):
     """Compare the chat's own model with the accepted list. Exit 7: ask the user first."""
     c = CONFIG["agents"]["coordinator"]
+    a.engine = a.engine or chat_engine()
+    if not a.model:
+        import doctor
+        a.model = (doctor.codex_session_model() if a.engine == "codex" else None) or "unknown"
     if config.model_accepted(a.model, c[f"{a.engine}_accepted"]):
         print(f"ok: {a.model}")
         return 0
@@ -1523,7 +1689,7 @@ def cmd_coordinator(a):
 
 def cmd_doctor(a):
     import doctor
-    return doctor.report(CONFIG)
+    return doctor.report(CONFIG, chat_engine())
 
 
 # ---------------------------------------------------------------- CLI
@@ -1630,6 +1796,9 @@ def build_parser():
     s.add_argument("run")
     s.add_argument("id", help="task ID or runner request ID")
     s.add_argument("--timeout", type=int, default=3600000, help="ms")
+    s.add_argument("--notify", action="store_true",
+                   help="Codex coordinator: return at once and send this chat a message when the agent settles")
+    s.add_argument("--notify-child", action="store_true", help=argparse.SUPPRESS)
     s.set_defaults(fn=cmd_watch)
 
     s = sub.add_parser("collect", help="validate the result/summary file now, without waiting")
@@ -1672,9 +1841,9 @@ def build_parser():
     s.add_argument("run")
     s.set_defaults(fn=cmd_status)
 
-    s = sub.add_parser("resume", help="list non-done work and next actions (read-only)")
+    s = sub.add_parser("resume", help="list non-done work and next actions; this chat becomes the coordinator")
     s.add_argument("run")
-    s.add_argument("--offline", action="store_true", help="do not query herdr")
+    s.add_argument("--offline", action="store_true", help="read-only: do not query herdr or change the coordinator")
     s.add_argument("--events", type=int, default=15)
     s.set_defaults(fn=cmd_resume)
 
@@ -1690,8 +1859,8 @@ def build_parser():
     s.set_defaults(fn=cmd_doctor)
 
     s = sub.add_parser("coordinator", help="check the model of the chat that runs the skill")
-    s.add_argument("model", help="model ID of this chat, or `unknown`")
-    s.add_argument("--engine", choices=config.ENGINES, default="claude")
+    s.add_argument("model", nargs="?", help="model ID of this chat, or `unknown`; Codex chats leave it out")
+    s.add_argument("--engine", choices=config.ENGINES, help="default: the engine of this chat")
     s.set_defaults(fn=cmd_coordinator)
     return p
 

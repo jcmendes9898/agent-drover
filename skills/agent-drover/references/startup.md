@@ -59,9 +59,9 @@ After a successful start, `spawn` registers the resume command with `herdr pane 
 
 ## Resume
 
-`/agent-drover resume <run-id>`: run `orch resume <run>` (add `--offline` without Herdr) and read `handoff.md`. For each task that is not done it prints the next action:
+Run `orch resume <run>` and read `handoff.md`. The chat that runs it becomes the coordinator, and it prints notices the previous chat never received (`undelivered:`). `--offline` only reads. For each task that is not done it prints the next action:
 
-1. Agent still live: run `orch watch` in background, or `orch collect` when it is idle.
+1. Agent still live: watch the task again, or `orch collect` when it is idle.
 2. Agent gone: compare the scope with `orch changed <run>` and read the latest result file. Then `orch brief` a new attempt whose goal says to verify partial work and continue from the last ticked step. Spawn a new worker and send.
 3. Runner requests still running or blocked: an idempotent command may re-run (`orch runner <run> <file> --retry`); a non-idempotent one needs the user's confirmation and `--confirmed`.
 

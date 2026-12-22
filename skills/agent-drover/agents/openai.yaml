@@ -1,0 +1,5 @@
+interface:
+  display_name: "agent-drover"
+  short_description: "Coordinate a crew of coding agents in Herdr panes from this chat"
+policy:
+  allow_implicit_invocation: false

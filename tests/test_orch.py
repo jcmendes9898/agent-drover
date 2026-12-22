@@ -22,6 +22,7 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "skills" / "agent-drover" / "scripts"))
 os.environ["DROVER_CONFIG"] = os.devnull + "/none"  # never read the developer's own configuration
+os.environ.pop("CODEX_THREAD_ID", None)  # the tests act as a Claude Code chat unless they say otherwise
 import orch  # noqa: E402
 import panel  # noqa: E402
 

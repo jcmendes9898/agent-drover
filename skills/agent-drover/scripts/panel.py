@@ -294,7 +294,8 @@ class Analysis:
 
     def footer(self, extra="", free=True):
         free = self.free_runners() if free else 0
-        parts = [f"resume: /agent-drover resume {self.state['run_id']}"]
+        call = "$" if self.state.get("coordinator", {}).get("engine") == "codex" else "/"
+        parts = [f"resume: {call}agent-drover resume {self.state['run_id']}"]
         if free:
             parts.append(f"{free} free runner{'s' if free != 1 else ''}")
         if extra:
