@@ -1,0 +1,186 @@
+{
+  "dispatcher": {
+    "file": "dispatcher.png",
+    "columns": 2,
+    "rows": 2,
+    "frames": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "frame_duration_ms": 300,
+    "states": {
+      "done": {
+        "file": "dispatcher-done.png",
+        "gif": "dispatcher-done.gif"
+      }
+    }
+  },
+  "architect": {
+    "file": "architect.png",
+    "columns": 2,
+    "rows": 2,
+    "frames": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "frame_duration_ms": 300,
+    "states": {
+      "done": {
+        "file": "architect-done.png",
+        "gif": "architect-done.gif"
+      }
+    }
+  },
+  "analyst": {
+    "file": "analyst.png",
+    "columns": 2,
+    "rows": 2,
+    "frames": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "frame_duration_ms": 300,
+    "states": {
+      "done": {
+        "file": "analyst-done.png",
+        "gif": "analyst-done.gif"
+      }
+    }
+  },
+  "helper": {
+    "file": "helper.png",
+    "columns": 2,
+    "rows": 2,
+    "frames": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "frame_duration_ms": 300,
+    "states": {
+      "done": {
+        "file": "helper-done.png",
+        "gif": "helper-done.gif"
+      }
+    }
+  },
+  "builder": {
+    "file": "builder.png",
+    "columns": 2,
+    "rows": 2,
+    "frames": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "frame_duration_ms": 300,
+    "states": {
+      "done": {
+        "file": "builder-done.png",
+        "gif": "builder-done.gif"
+      }
+    }
+  },
+  "crafter": {
+    "file": "crafter.png",
+    "columns": 2,
+    "rows": 2,
+    "frames": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "frame_duration_ms": 300,
+    "states": {
+      "done": {
+        "file": "crafter-done.png",
+        "gif": "crafter-done.gif"
+      }
+    }
+  },
+  "engineer": {
+    "file": "engineer.png",
+    "columns": 2,
+    "rows": 2,
+    "frames": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "frame_duration_ms": 300,
+    "states": {
+      "done": {
+        "file": "engineer-done.png",
+        "gif": "engineer-done.gif"
+      }
+    }
+  },
+  "specialist": {
+    "file": "specialist.png",
+    "columns": 2,
+    "rows": 2,
+    "frames": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "frame_duration_ms": 300,
+    "states": {
+      "done": {
+        "file": "specialist-done.png",
+        "gif": "specialist-done.gif"
+      }
+    }
+  },
+  "inspector": {
+    "file": "inspector.png",
+    "columns": 2,
+    "rows": 2,
+    "frames": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "frame_duration_ms": 300,
+    "states": {
+      "done": {
+        "file": "inspector-done.png",
+        "gif": "inspector-done.gif"
+      }
+    }
+  },
+  "runner": {
+    "file": "runner.png",
+    "columns": 2,
+    "rows": 2,
+    "frames": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "frame_duration_ms": 300,
+    "states": {
+      "done": {
+        "file": "runner-done.png",
+        "gif": "runner-done.gif"
+      },
+      "idle": {
+        "file": "runner-idle.png",
+        "gif": "runner-idle.gif"
+      }
+    }
+  }
+}
