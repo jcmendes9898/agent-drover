@@ -353,6 +353,13 @@ class OrchOffline(unittest.TestCase):
         run_cli("run", self.run_dir, "--approve-plan")
         self.assertEqual(run_cli("task", "import", self.run_dir, plan)[0], 0)
 
+    def test_new_dependency_moves_pending_task_back_to_waiting(self):
+        run_cli("task", "add", self.run_dir, "--id", "T4", "--title", "x", "--profile", "helper")
+        self.assertIn("T4", self.ready())
+        run_cli("task", "set", self.run_dir, "T4", "--depends-on", "T1")
+        self.assertNotIn("T4", self.ready())
+        self.assertEqual(self.state()["tasks"]["T4"]["phase"], "waiting")
+
     def test_review_node_depends_on_iteration(self):
         code, _, _ = run_cli("task", "add", self.run_dir, "--id", "R1", "--title", "Review", "--kind", "review",
                              "--profile", "code-reviewer", "--depends-on", "@iteration")

@@ -349,6 +349,8 @@ def promote_ready(run):
     promoted = []
     for tid in topo_order(run.state):
         t = run.state["tasks"][tid]
+        if t["phase"] == "pending" and deps_state(run.state, tid)[0]:
+            t["phase"] = "waiting"  # a dependency was added after it became ready
         if t["phase"] == "waiting" and not deps_state(run.state, tid)[0]:
             t["phase"] = "pending"
             t["reason"] = None
