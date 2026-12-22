@@ -374,6 +374,16 @@ class OrchOffline(unittest.TestCase):
         with mock.patch.object(orch, "herdr", side_effect=fake):
             self.assertEqual(orch.classify_blocker(orch.read_agent("x")), "trust")
 
+    def test_claude_agents_get_file_rules_instead_of_extra_directories(self):
+        for args in (orch.launch_args("builder", self.run_dir, "sid"), orch.resume_args("builder", "sid", self.run_dir)):
+            self.assertNotIn("--add-dir", args)  # asks for confirmation in every new run directory
+            allow = json.loads(args[args.index("--settings") + 1])["permissions"]["allow"]
+            real = self.run_dir.resolve()
+            self.assertIn(f"Read(/{real}/**)", allow)
+            self.assertIn(f"Edit(/{real}/**)", allow)
+            self.assertIn(f"Read(/{orch.SKILL_DIR}/**)", allow)
+            self.assertNotIn(f"Edit(/{orch.SKILL_DIR}/**)", allow)
+
     def test_review_node_depends_on_iteration(self):
         code, _, _ = run_cli("task", "add", self.run_dir, "--id", "R1", "--title", "Review", "--kind", "review",
                              "--profile", "code-reviewer", "--depends-on", "@iteration")
@@ -631,13 +641,6 @@ class RunLocationTests(unittest.TestCase):
     def test_slug_differs_for_same_basename(self):
         a, b = self.ws("a", "proj"), self.ws("b", "proj")
         self.assertNotEqual(orch.runs_root(a), orch.runs_root(b))
-
-    def test_run_dir_in_claude_add_dir(self):
-        run_dir = Path(self.tmp.name, "run")
-        args = orch.launch_args("builder", run_dir, "sid")
-        dirs = [args[i + 1] for i, x in enumerate(args) if x == "--add-dir"]
-        self.assertIn(str(run_dir), dirs)
-        self.assertIn(str(run_dir), orch.resume_args("builder", "sid", run_dir))
 
     def test_codex_writable_roots_outside_tmp(self):
         with mock.patch.dict(os.environ, {"DROVER_HOME": "/Users/x/orch"}):

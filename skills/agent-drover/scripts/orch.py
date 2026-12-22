@@ -807,11 +807,22 @@ def find_list(obj):
     return None
 
 
+def file_rules(run_dir):
+    """Claude Code settings: read and write the run's files, read the skill's files, nothing else.
+
+    `--add-dir` would make every agent stop at a trust prompt, because each run directory is new.
+    Both spellings of a path are listed: on macOS /tmp is a link to /private/tmp.
+    """
+    runs = dict.fromkeys((str(run_dir), str(Path(run_dir).resolve())))
+    allow = [f"{tool}(/{d}/**)" for d in runs for tool in ("Read", "Edit")] + [f"Read(/{SKILL_DIR}/**)"]
+    return json.dumps({"permissions": {"allow": allow}})
+
+
 def launch_args(profile, run_dir, session_id):
     p = PROFILES[profile]
     if p["kind"] == "claude":
         return ["--model", p["model"], "--effort", p["effort"], "--permission-mode", "auto",
-                "--session-id", session_id, "--add-dir", str(SKILL_DIR), "--add-dir", str(run_dir)]
+                "--session-id", session_id, "--settings", file_rules(run_dir)]
     args = ["-m", p["model"], "-c", f"model_reasoning_effort={p['effort']}",
             "-s", "workspace-write", "-a", "on-request"]
     if p["network"]:
@@ -829,7 +840,7 @@ def resume_args(profile, session_id, run_dir):
     p = PROFILES[profile]
     if p["kind"] == "claude":
         return ["claude", "--resume", session_id, "--model", p["model"], "--effort", p["effort"],
-                "--permission-mode", "auto", "--add-dir", str(SKILL_DIR), "--add-dir", str(run_dir)]
+                "--permission-mode", "auto", "--settings", file_rules(run_dir)]
     return None  # Codex has no preset session id; see references/startup.md
 
 
