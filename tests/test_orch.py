@@ -57,7 +57,7 @@ class OrchOffline(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.ws = Path(self.tmp.name, "ws")
         self.ws.mkdir()
-        code, out, _ = run_cli("init", self.ws, "--run-id", "test-run")
+        code, out, _ = run_cli("init", self.ws, "--run-id", "test-run", "--no-git")
         self.assertEqual(code, 0)
         self.run_dir = Path(out.splitlines()[1])
         run_cli("task", "add", self.run_dir, "--id", "T1", "--title", "First", "--profile", "builder",
@@ -330,6 +330,17 @@ class OrchOffline(unittest.TestCase):
             cmd = self.open_panel_cmd()
         self.assertEqual(shlex.split(cmd)[:3], ["python3", "/a b/it's/scripts/panel.py", str(self.run_dir.resolve())])
 
+    def test_init_without_git_needs_an_explicit_flag(self):
+        ws = Path(self.tmp.name, "plain")
+        ws.mkdir()
+        code, _, err = run_cli("init", ws)
+        self.assertEqual(code, orch.EXIT_NOT_REPO)
+        self.assertIn("--no-git", err)
+        self.finish("T1")  # without Git, `changed` falls back to what the agents reported
+        code, out, err = run_cli("changed", self.run_dir)
+        self.assertEqual((code, out), (0, "T1.ts\n"), err)
+        self.assertIn("no Git", err)
+
     def test_review_node_depends_on_iteration(self):
         code, _, _ = run_cli("task", "add", self.run_dir, "--id", "R1", "--title", "Review", "--kind", "review",
                              "--profile", "code-reviewer", "--depends-on", "@iteration")
@@ -558,7 +569,7 @@ class RunLocationTests(unittest.TestCase):
 
     def test_init_path_under_home_slug(self):
         ws = self.ws("a", "proj")
-        code, out, _ = run_cli("init", ws, "--run-id", "r1")
+        code, out, _ = run_cli("init", ws, "--run-id", "r1", "--no-git")
         self.assertEqual(code, 0)
         run_dir = Path(out.splitlines()[1])
         self.assertEqual(run_dir, orch.runs_root(ws) / "r1")
@@ -568,12 +579,12 @@ class RunLocationTests(unittest.TestCase):
 
     def test_nothing_created_in_workspace(self):
         ws = self.ws("proj")
-        run_cli("init", ws, "--run-id", "r1")
+        run_cli("init", ws, "--run-id", "r1", "--no-git")
         self.assertEqual(list(ws.iterdir()), [])
 
     def test_resolve_run_by_id_from_workspace_cwd(self):
         ws = self.ws("proj")
-        run_cli("init", ws, "--run-id", "r1")
+        run_cli("init", ws, "--run-id", "r1", "--no-git")
         old = os.getcwd()
         os.chdir(ws)
         try:

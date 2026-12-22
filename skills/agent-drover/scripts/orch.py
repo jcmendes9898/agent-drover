@@ -558,12 +558,15 @@ def cmd_init(a):
     if not ws.is_dir():
         raise OrchError(f"workspace not found: {ws}")
     run_id = a.run_id or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    repos = [str(Path(r).expanduser().resolve()) for r in a.repo] if a.repo else discover_repos(ws)
+    if not repos and not a.no_git:
+        raise OrchError(f"{ws} is not a Git repository and contains none, so changed files cannot be detected. "
+                        "Pass --no-git to continue and rely on the files each agent reports", EXIT_NOT_REPO)
     path = runs_root(ws) / run_id
     if path.exists():
         raise OrchError(f"run already exists: {path}")
     for d in ("baseline", "briefs", "results", "requests", "runner-logs"):
         mkdir_private(path / d)
-    repos = [str(Path(r).expanduser().resolve()) for r in a.repo] if a.repo else discover_repos(ws)
     state = {
         "schema": 1, "run_id": run_id, "workspace": str(ws), "repos": repos,
         "created": now(), "updated": now(), "phase": "intake", "mode": None,
@@ -604,6 +607,11 @@ def cmd_changed(a):
     run = Run(resolve_run(a.run))
     state = load_state(run.path)
     it = str(a.iter or state["iteration"])
+    if not state["repos"]:
+        print("no Git in this run: listing the files the agents reported", file=sys.stderr)
+        print("\n".join(sorted({f for t in state["tasks"].values() if str(t["iteration"]) == it
+                                for f in t["changed_files"]})))
+        return
     bf = rel(run, "baseline", f"{it}.json")
     if not bf.exists():
         raise OrchError(f"no baseline for iteration {it}; run `baseline` first")
@@ -1510,6 +1518,7 @@ def build_parser():
     s.add_argument("workspace")
     s.add_argument("--run-id")
     s.add_argument("--repo", action="append", help="git repo to baseline (repeatable; default: auto)")
+    s.add_argument("--no-git", action="store_true", help="accept a workspace without any Git repository")
     s.add_argument("--name-prefix", help="prefix for Herdr agent names, e.g. run2-")
     s.set_defaults(fn=cmd_init)
 

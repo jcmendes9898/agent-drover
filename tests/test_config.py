@@ -153,7 +153,7 @@ class EngineTests(Base):
             self.own(text + '[rules]\nextra = ["No new tests here."]\n')
             ws = self.tmp / text[11:16]
             ws.mkdir()
-            run_dir = cli("init", ws)[1].splitlines()[1]
+            run_dir = cli("init", ws, "--no-git")[1].splitlines()[1]
             cli("task", "add", run_dir, "--id", "T1", "--title", "t", "--profile", "builder")
             brief = Path(cli("brief", run_dir, "T1")[1].strip()).read_text()
             self.assertIn(ponytail, brief)
