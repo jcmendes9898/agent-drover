@@ -38,7 +38,7 @@ Agent names follow Herdr's rule `[a-z][a-z0-9_-]{0,31}`; `spawn` builds `<profil
 
 Engine, model and effort come from the configuration; `orch profiles --flags` prints the exact flags of every agent. The rest depends on the engine:
 
-- **Claude Code**: `--permission-mode auto`, a known `--session-id`, and `--add-dir` for the skill and the run directory. There is no sandbox around it beyond the user's own settings.
+- **Claude Code**: `--permission-mode auto`, a known `--session-id`, and `--settings` with file rules: read and write the run directory, read the skill directory. There is no sandbox around it beyond the user's own settings.
 - **Codex**: `-s workspace-write -a on-request`. Agents with `network = true` get `sandbox_workspace_write.network_access=true`. The runner's `writable_dirs`, and `DROVER_HOME` when it is outside `/tmp`, become `writable_roots`.
 
 When a model or effort is rejected, report it to the user; never substitute silently.
@@ -55,7 +55,7 @@ Keys are sent only under an explicit rule. The one rule: on a Codex `update` not
 
 ## Resume registration
 
-Claude workers launch with `--add-dir` for the skill dir and for the run dir. After a successful start, `spawn` registers the resume command with `herdr pane report-agent-session ... -- <command>`, so Herdr can restore the session after a restart. Claude sessions start with a known `--session-id`, so their command is `claude --resume <uuid>` plus the profile flags. Codex sessions have no preset ID, so nothing is registered for them; after a Herdr restart they are treated as gone.
+After a successful start, `spawn` registers the resume command with `herdr pane report-agent-session ... -- <command>`, so Herdr can restore the session after a restart. Claude sessions start with a known `--session-id`, so their command is `claude --resume <uuid>` plus the profile flags. Codex sessions have no preset ID, so nothing is registered for them; after a Herdr restart they are treated as gone.
 
 ## Resume
 
