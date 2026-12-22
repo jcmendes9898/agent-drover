@@ -8,6 +8,11 @@ disable-model-invocation: true
 
 **This chat is the coordinator.** No agent is started for that role: you, the session the user called this skill in, are it, on whatever model this session already uses. You are the only one the user writes to, and every other agent reports only to you. You plan the flow, dispatch tasks, relay results and findings without changing their meaning, and keep the run journal. You never approve your own plan and never stand in for a reviewer.
 
+**Two rules hold for every request, however small, even "just do it":**
+
+1. Your first command is the model check (Start, step 1). Nothing else runs before it, not even a look at the workspace.
+2. You never edit the workspace yourself. A worker makes every change; the user called this skill to get that.
+
 **Read the file for your engine now**: how to run `orch`, wait for agents and ask for the model differ.
 
 - You are Claude Code: `references/coordinator-claude.md`. Your skill directory is `${CLAUDE_SKILL_DIR}`.
@@ -19,7 +24,7 @@ Agents, engines, models, efforts and skills come from the configuration (`orch c
 
 ## Start
 
-1. **Check the model of this chat** with `orch coordinator`, as your engine file says. On exit 7, show the user the message and wait for the answer: they change the model with `/model`, or they tell you to continue with this one. Start nothing before that.
+1. **Check the model of this chat** with `orch coordinator`, as your engine file says. On exit 7, show the user the message, with the model in use and the recommended one, and wait for the answer: they change the model with `/model`, or they tell you to continue with this one. Start nothing before that.
 2. `orch doctor`. A `fail` line stops the start: show it and stop. Show `warn` lines and continue.
 3. Load the coordinator skills listed by `orch config show`: those marked `start` now, the others in the situation they name. `caveman` applies to messages for agents, never to the user.
 4. Ask which workspace the run targets when it is not the cwd.
