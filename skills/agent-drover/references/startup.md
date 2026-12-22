@@ -4,16 +4,16 @@
 
 | Tab | Panes |
 |---|---|
-| CHAT | coordinator (you, top), `Team-Watch` panel (below, `orch open-panel`; cards by default, `--text` or `DROVER_PANEL=text` for terminals without Kitty graphics; scrolls with `↑↓` `PgUp/PgDn` `g/G`, `r` redraws, when focused) |
+| CHAT | coordinator (you, top), `Team-Watch` panel (below, `orch open-panel`; mode from the configuration, or `--text` / `--kitty`; scrolls with `↑↓` `PgUp/PgDn` `g/G`, `r` redraws, when focused) |
 | PLANNING | `architect-NNN`, `plan-reviewer-NNN` |
 | IMPLEMENTATION | `<profile>-NNN` workers (`builder-001`, `engineer-001`, ...), `code-reviewer-NNN` |
-| RUNNERS | `runner-001` to `runner-006` |
+| RUNNERS | `runner-001`, `runner-002`, ... |
 
-`orch spawn <run> <name> <profile> --tab <TAB>` creates the tab on first use (its root pane hosts the first agent), then splits the last pane of that tab, alternating right and down. Use `--split <pane-id>:right|down` to place a pane yourself. The pane label is the agent name.
+`orch spawn <run> <profile> --tab <TAB>` creates the tab on first use (its root pane hosts the first agent), then splits the last pane of that tab, alternating right and down. Use `--split <pane-id>:right|down` to place a pane yourself. The pane label is the agent name.
 
 ### Pane grid rule
 
-Validate the layout of a tab every time a pane is added or removed (after each `spawn`, and after an agent is closed out and its pane closed).
+Validate the layout of a tab every time a pane is added or removed (after each `spawn` and each `close`).
 
 1. Count the panes N in the tab and read the current rows x columns (`herdr` pane listing, read-only; `orch status $RUN`).
 2. Prefer the smallest square grid that holds N: 1 pane = 1x1, 2-4 = 2x2, 5-9 = 3x3, 10-16 = 4x4, 17-25 = 5x5, and so on.
@@ -29,22 +29,23 @@ Agent names follow Herdr's rule `[a-z][a-z0-9_-]{0,31}`; `spawn` builds `<profil
 
 - Reuse profiles (architect, helper, builder, crafter, engineer, specialist): an agent that is idle (`waiting`, or `done` with its pane still open) is returned as is, with its context. Every agent of the profile busy (`working`, `blocked`)? A new agent starts with the next number. `--fresh` forces a new one.
 - Reviewer profiles (plan-reviewer, code-reviewer): live reviewers of that profile are closed first, then a new one starts. A reviewer is never reused.
-- Runners come from the pool (`runner-001` to `runner-006`), not from `spawn` by hand.
+- Runners come from the pool (at most `agents.runner.max` running at once), not from `spawn` by hand.
+- An idle agent whose engine, model or effort no longer matches the configuration is not reused.
 
 `done` means the task is finished and the pane is open, so the agent can take another task. `closed` means the pane is gone (`orch close <run> <name>`; refused while `working`). `failed` and `blocked` agents are not reused. A blocked agent at spawn time shows its classified blocker; after the user clears it, set the agent back with `orch agent <run> <name> waiting`.
 
 ## Launch flags
 
-`orch profiles` prints the table; `PROFILES` in `orch.py` is the single source. Today:
+Engine, model and effort come from the configuration; `orch profiles --flags` prints the exact flags of every agent. The rest depends on the engine:
 
-- Claude profiles: `--model <id> --effort <level> --permission-mode acceptEdits --session-id <uuid> --add-dir ~/.claude/skills/agent-drover`.
-- Codex profiles: `-m <id> -c model_reasoning_effort=<effort> -s workspace-write -a on-request`.
+- **Claude Code**: `--permission-mode auto`, a known `--session-id`, and `--add-dir` for the skill and the run directory. There is no sandbox around it beyond the user's own settings.
+- **Codex**: `-s workspace-write -a on-request`. Agents with `network = true` get `sandbox_workspace_write.network_access=true`. The runner's `writable_dirs`, and `DROVER_HOME` when it is outside `/tmp`, become `writable_roots`.
 
-The model IDs and the worker permission mode are confirmed on the first real spawn of each profile. Runners (and only runners) launch with `-c sandbox_workspace_write.network_access=true` and a `writable_roots` list of `~/.gradle`, `~/.m2` and `~/.npm` (plus the `DROVER_HOME` root when it is outside `/tmp`, in the same value); reviewers get no network. When a model or effort is rejected, report it to the user; never substitute silently.
+When a model or effort is rejected, report it to the user; never substitute silently.
 
-Claude sessions load the project settings, including the rules that deny Git writes. Codex sessions read `AGENTS.md`. Every brief repeats the fixed rules for both. Skills are separate per tool: Codex has its own copies in `~/.codex/skills/` (including `caveman`), and those copies do not follow plugin updates.
+Claude sessions read `CLAUDE.md`, Codex sessions read `AGENTS.md`. Every brief repeats the fixed rules for both. Skills are installed separately per engine; `orch doctor` reports the missing ones.
 
-Claude sessions that use `find-docs` need network access to `context7.com` and `registry.npmjs.org`. Without it they mark doubts as `API to confirm`, like the Codex reviewers.
+`find-docs` needs network access to `context7.com` and `registry.npmjs.org`. Without it, agents mark doubts as `API to confirm`.
 
 ## Startup blockers
 

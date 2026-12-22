@@ -245,6 +245,21 @@ class DocumentationTests(unittest.TestCase):
         for name in config.AGENTS:
             self.assertEqual(set(config.AGENT) - set(self.cfg["agents"][name]), set(), name)
 
+    def test_every_skill_has_a_description_and_its_repository_is_in_the_readme(self):
+        readme = (ROOT / "README.md").read_text()
+        for name, a in self.cfg["agents"].items():
+            for s in a["skills"]:
+                self.assertTrue(s["description"] and s["url"].startswith("https://github.com/"), (name, s["name"]))
+                self.assertRegex(readme, rf"\[{re.escape(s['name'])}\]\({re.escape(s['url'])}\)")
+
+    def test_readme_shows_the_shipped_models(self):
+        readme = (ROOT / "README.md").read_text()
+        for name in config.AGENTS:
+            a = self.cfg["agents"][name]
+            row = next(line for line in readme.splitlines() if f"| **{name}**<br>" in line)
+            for e in config.ENGINES:
+                self.assertIn(f"`{a[e]['model']}` {a[e]['effort']}", row)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -11,7 +11,7 @@ Nothing is written under the workspace. `<root>` is `$DROVER_HOME`, else `/tmp/c
   state.json              phase, iteration, tasks, agents, Herdr IDs (written by orch only)
   events.jsonl            append-only journal; every orch mutation logs here first
   baseline/<iter>.txt     git status + diff hash per repo at iteration start (.json twin for orch)
-  plan.md                 approved plan; its sha256 is in state.json after --approve-plan
+  plan.md                 approved plan; `task import` refuses it unless its sha256 matches --approve-plan
   briefs/<task>-a<n>.md   brief for each attempt (coordinator)
   results/<task>-a<n>.md  progress and result for each attempt (agent)
   requests/<task>-<n>.md  questions and runner requests mid-task (agent; answer by coordinator)
@@ -27,11 +27,11 @@ Only `orch` writes `state.json` and `events.jsonl`. Agents write their result fi
 |---|---|
 | Dispatch | `Task T3, attempt 1. Read <brief path> and follow it.` |
 | Continue after a request | `Task T3, attempt 1: your request is answered in <requests dir>. Read the answer and continue the brief <brief path>.` |
-| Runner | `Runner request T3-1. Read <request path> and follow it. Log: <path>. Summary: <path>.` |
+| Runner | `Runner request T3-1. Your role: <profile path>. Skills: <names>. Read <request path> and follow it. Log: <path>. Summary: <path>.` plus the extra rules |
 
 ## Brief (`templates/brief.md`)
 
-Header `task-id`, `attempt`, `iteration`, `profile`, `model`, `effort`; goal and a checkable done-when; target repository and the doc reading order; files in scope and files out of scope; assigned step IDs; project docs and skills; fixed rules; result path. `orch brief` fills the header and paths; you replace every `<fill: ...>`, and `orch send` refuses a brief that still has one.
+Header `task-id`, `attempt`, `iteration`, `profile`, `model`, `effort`; the skills to load, from the configuration; goal and a checkable done-when; target repository and the doc reading order; files in scope and files out of scope; assigned step IDs; project docs and skills; fixed rules; result path. `orch brief` fills the header and paths; you replace every `<fill: ...>`, and `orch send` refuses a brief that still has one.
 
 Write briefs with `writing-for-agents` habits: one goal, a sharp done-when, steps as checkboxes, and the positive instruction rather than a list of don'ts.
 
@@ -49,7 +49,7 @@ Header `task-id`, `attempt`, `status` (`in_progress` while working; final: `done
 
 Question: `templates/request.md`. The agent writes it, sets `status: needs-input`, ends its turn. You write the Answer section, then `orch send <run> <task> --continue`.
 
-Runner: `templates/runner-request.md`, header `cmd`, `cwd`, `timeout`, `idempotent`, `why`. `orch runner <run> <request file>` queues it and dispatches to a free runner, starting runners up to six; the rest wait in the queue. Watch the request ID in background. On completion, relay the summary path to the requester. `orch runner <run>` without a file drains the queue after a runner frees up. A request that already ran needs `--retry`; a non-idempotent one also needs `--confirmed` after the user agrees.
+Runner: `templates/runner-request.md`, header `cmd`, `cwd`, `timeout`, `idempotent`, `why`. `orch runner <run> <request file>` queues it and dispatches to a free runner, starting runners up to `agents.runner.max`; the rest wait in the queue. Watch the request ID in background. On completion, relay the summary path to the requester. `orch runner <run>` without a file drains the queue after a runner frees up. A request that already ran needs `--retry`; a non-idempotent one also needs `--confirmed` after the user agrees.
 
 ## Task phases
 
@@ -57,7 +57,7 @@ Runner: `templates/runner-request.md`, header `cmd`, `cwd`, `timeout`, `idempote
 
 | Phase | Meaning | Set by |
 |---|---|---|
-| waiting | Dependencies not all done; `reason` says which | `task add`, `import`, `ready` |
+| waiting | Dependencies not all done; `reason` says which (a `pending` task returns here when it gains one) | `task add`, `import`, `ready` |
 | pending | Ready to dispatch | `ready` (promotes automatically) |
 | dispatched | Prompt sent, intent logged first | `send` |
 | in_progress | Turn ended without a final status, or `needs-input` | `collect` |

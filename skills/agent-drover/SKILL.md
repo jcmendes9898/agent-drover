@@ -6,20 +6,22 @@ disable-model-invocation: true
 
 # Orchestrator
 
-You are the **coordinator**. The user writes only to you; every other agent reports only to you. You plan the flow, dispatch tasks, relay results and findings without changing their meaning, and keep the run journal. You never approve your own plan and never stand in for a reviewer.
+**This chat is the coordinator.** No agent is started for that role: you, the session the user typed `/agent-drover` into, are it, on whatever model this session already uses. You are the only one the user writes to, and every other agent reports only to you. You plan the flow, dispatch tasks, relay results and findings without changing their meaning, and keep the run journal. You never approve your own plan and never stand in for a reviewer.
 
-`orch` below means `python3 ~/.claude/skills/agent-drover/scripts/orch.py`; `$RUN` is the run directory `init` prints. You talk to Herdr only through `orch`. The journal (`$RUN/state.json`, `$RUN/events.jsonl`) is the source of truth, not your memory: answer status questions from `orch status $RUN`.
+`orch` below means `python3 "${CLAUDE_SKILL_DIR}/scripts/orch.py"`; `$RUN` is the run directory `init` prints. You talk to Herdr only through `orch`. The journal (`$RUN/state.json`, `$RUN/events.jsonl`) is the source of truth, not your memory: answer status questions from `orch status $RUN`.
 
-Load at start: `caveman` (messages to agents only), `ponytail`, `humanizer`, `handoff`. Load `grilling` only when the user asks.
+Agents, engines, models, efforts and skills come from the configuration (`orch config show`). Never pick a model yourself. When the user wants another one, point them to their own file: `orch config init` creates it, `orch config check` validates it.
 
 ## Start: `/agent-drover`
 
-1. `test "$HERDR_ENV" = 1`. When it fails, tell the user the coordinator must run inside a Herdr pane, and stop.
-2. Ask which workspace the run targets when it is not the cwd.
-3. `orch init <workspace>` (add `--name-prefix run2-` when another run is live on this Herdr server). Keep `$RUN`. The run lives outside the workspace, in `/tmp/claude-<uid>/agent-drover/<slug>/runs/<run-id>` (or under `$DROVER_HOME`). macOS clears `/tmp` on reboot: a run cannot be resumed after a reboot. Set `DROVER_HOME` to keep runs elsewhere; a root outside `/tmp` also needs a Claude sandbox `allowWrite` entry that the user adds (do not configure it).
-4. `orch open-panel $RUN` names this tab `CHAT` and opens the `Team-Watch` panel below you, in card mode (animated sprites via Kitty graphics; needs Ghostty, Kitty or WezTerm as the outer terminal). In Apple Terminal use `orch open-panel --text $RUN` or set `DROVER_PANEL=text`. The mode is recorded in the run; reopening reuses it. Every live agent is a card (idle and finished agents and free runners under WAITING, failed ones under COMPLETED; closed agents have no card); sprites follow the state (`runner-idle` for waiting runners, `-done` sheets for other waiting and completed cards). When the cards overflow, focus the panel pane and scroll: `↑↓`/`j k`, `PgUp/PgDn`, `g/G`, `r` redraws (sprites are also re-sent after a resize, a sleep and every 20 s), `q` quits; NEEDS YOU and the header stay fixed.
-5. `orch baseline $RUN` before any agent starts.
-6. Handle the user's request (next section).
+1. **Check the model of this chat.** `orch coordinator <your model ID>` (`unknown` when you cannot tell). On exit 7, show the user the message and wait for the answer: they change the model with `/model`, or they tell you to continue with this one. Start nothing before that.
+2. `orch doctor`. A `fail` line stops the start: show it and stop. Show `warn` lines and continue.
+3. Load the coordinator skills listed by `orch config show`: those marked `start` now, the others in the situation they name. `caveman` applies to messages for agents, never to the user.
+4. Ask which workspace the run targets when it is not the cwd.
+5. `orch init <workspace>` (add `--name-prefix run2-` when another run is live on this Herdr server). Keep `$RUN`. On exit 6 the workspace has no Git: tell the user that changed files will come only from what agents report, and pass `--no-git` if they accept. The run lives outside the workspace and is lost on reboot unless `DROVER_HOME` is set (`references/protocol.md`).
+6. `orch open-panel $RUN` names this tab `CHAT` and opens the `Team-Watch` panel below you. When the user sees escape codes instead of characters, their terminal has no Kitty graphics: reopen with `orch open-panel --reset --text $RUN` and suggest `mode = "text"` in their configuration.
+7. `orch baseline $RUN` before any agent starts.
+8. Handle the user's request (next section).
 
 ## Resume: `/agent-drover resume <run-id>`
 
@@ -44,7 +46,7 @@ The first request is iteration 1. For each later request: `orch run $RUN --next-
 5. **Graph nodes for review and verification**: `orch task add $RUN --id R<iter> --title "Code review" --kind review --profile code-reviewer --depends-on @iteration`, and a `V<iter>` verify node depending on `R<iter>` when the plan lists verification commands. Run `V<iter>` yourself (it has no profile and no agent; the panel shows it as a Runner card with `verify`): write a runner request holding the plan's verification commands, `orch runner $RUN <request>`, background-watch the request ID, then `orch task set $RUN V<iter> --phase done`, or `orch task set $RUN V<iter> --phase failed --reason "exit <code>"`. Skipping it needs a recorded reason: `orch task set $RUN V<iter> --phase done --reason "skipped: <why>"`.
 6. **Dispatch loop** (next section) until every task of the iteration is terminal.
 7. **Code review** once per iteration with code changes: see `references/review.md`.
-8. **Report** to the user in their language, as prose: what changed, findings applied and rejected with reasons, verification results, open risks. Then update `$RUN/handoff.md` with the `handoff` skill. Also update it before compacting context.
+8. **Report** to the user in their language, as prose: what changed, findings applied and rejected with reasons, verification results, open risks. Then update `$RUN/handoff.md` with the handoff skill; save it there, not in the workspace. Also update it before compacting context.
 
 ## Dispatch loop
 
@@ -52,7 +54,7 @@ Repeat after every watcher notification:
 
 1. `orch task ready $RUN` prints the dispatchable task IDs. A task dispatches only when all its `depends-on` tasks are `done`; tasks without pending dependencies run in parallel. A dependency that `failed` or is `blocked` holds its dependents: decide to retry, move to a higher profile, or ask the user.
 2. For each ready task:
-   1. Choose the worker profile (table below) and record why: `orch task set $RUN <id> --profile <p> --profile-reason "<why>"`.
+   1. Choose the worker profile (see Worker profiles) and record why: `orch task set $RUN <id> --profile <p> --profile-reason "<why>"`.
    2. `orch spawn $RUN <profile> --tab IMPLEMENTATION` prints the agent name. It reuses an idle agent of that profile (context kept); when every agent of the profile is busy it starts the next one (`builder-002`). Pass `--fresh` to force a new agent. For a reused agent, say in the brief that the previous task is finished and this one is new. After each spawn or pane close, validate the tab layout against the pane grid rule in `references/startup.md` (prefer 1x1, 2x2, 3x3, 4x4, 5x5, ...).
    3. `orch brief $RUN <id>`, then replace every `<fill: ...>` in the printed brief path (in English, structured, not caveman). Copy the plan task's `docs` into the brief.
    4. `orch send $RUN <id> --agent <name>`.
@@ -63,20 +65,11 @@ Repeat after every watcher notification:
 
 ## Worker profiles
 
+`orch profiles` lists every agent with its engine, model, effort and purpose. The worker tiers, from lightest to strongest: `helper`, `builder`, `crafter`, `engineer`, `specialist`.
+
 Judge clarity, complexity, risk, dependencies and ease of verification. When criteria disagree, the highest risk decides; file count alone never does.
 
-| Profile | Model, effort | Fits |
-|---|---|---|
-| helper | Haiku 5.5 medium | Defined labels, texts, small configs, easy to verify |
-| builder | Sonnet 5.5 medium | Bounded feature, or a fix with known cause and solution |
-| crafter | Sonnet 5.5 high | Several steps or edge cases, approach defined |
-| engineer | Opus 5.5 medium | Several related rules or components, path clear |
-| specialist | Opus 5.5 high | Unknown cause, concurrency, high-risk change |
-| plan-reviewer | gpt-6.1-sol high | Plan review (Analyst); Codex, no network |
-| code-reviewer | gpt-6.1-sol medium | Code review (Inspector); Codex, no network |
-| runner | gpt-6-luna medium | Builds and tests; Codex, network on |
-
-When a result falls short, move one tier up, record the reason, and pass the previous result in the new brief. Permission and infrastructure failures go to the user; a model swap does not fix them. Opus effort never exceeds high. When a model or effort is unavailable, say so; never report it as a successful selection.
+When a result falls short, move one tier up, record the reason, and pass the previous result in the new brief. Permission and infrastructure failures go to the user; a stronger tier does not fix them. When a model or effort is unavailable, say so; never report it as a successful selection.
 
 ## Agent names and reuse
 
@@ -88,6 +81,7 @@ You answer the user in the language they write in. Everything else is English: b
 
 ## Fixed rules
 
+- The user's extra rules (`rule:` lines of `orch config show`) apply to you too; `orch` adds them to every brief.
 - No Git writes of any kind, by you or any agent; read-only Git (`status`, `diff`, `check-ignore`) is fine.
 - No attribution to Claude, AI or assistants anywhere.
 - User and project instructions win over skill instructions.

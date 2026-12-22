@@ -1,6 +1,6 @@
 # Code review
 
-One review per iteration that changed code, by the `code-reviewer` profile (GPT-6.1 Sol medium). The reviewer's scope, axes and finding format live in `profiles/code-reviewer.md`; this file covers your side.
+One review per iteration that changed code, by the `code-reviewer` profile. The reviewer's scope, axes and finding format live in `profiles/code-reviewer.md`; this file covers your side.
 
 ## Inputs
 
