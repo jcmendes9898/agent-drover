@@ -456,7 +456,7 @@ def grid_items(a):
             sheet=(ag.get("character") or task_char(t)).lower() + ":done")
     for ra, r, total in a.done_reqs():
         code = r.get("exit_code")
-        add("done", "done" if code in (0, None) else "failed", r["id"], "Runner", ra.get("pane"),
+        add("done", "done" if code is None or str(code) == "0" else "failed", r["id"], "Runner", ra.get("pane"),
             " · ".join(x for x in (f"exit {code}" if code is not None else "done", ra.get("name")) if x),
             "done" + (f" · {total}" if total else ""), r.get("cmd", ""), sheet="runner:done")
     for b in a.finished:

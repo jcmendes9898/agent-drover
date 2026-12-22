@@ -59,10 +59,11 @@ Update with `npx skills update -g`. Your configuration is kept: it lives outside
 ## First use
 
 1. Open Ghostty (or another supported terminal) and start `herdr`.
-2. In a pane, go to your project and start `claude`.
-3. Type `/agent-drover`, then your request, for example: *"Add a CSV export to the orders page. Plan first."*
-4. Read the plan and approve it, or ask for changes.
-5. Follow the work in the `Team-Watch` panel. Cards under **NEEDS YOU** are waiting for an answer from you, in the chat.
+2. In a pane, go to your project. The first time in a project, start `claude` and `codex` there once each, answer *"Trust this folder?"*, and leave. Otherwise every new agent stops at that question. The skill never answers it for you.
+3. Start `claude`.
+4. Type `/agent-drover`, then your request, for example: *"Add a CSV export to the orders page. Plan first."*
+5. Read the plan and approve it, or ask for changes.
+6. Follow the work in the `Team-Watch` panel. Cards under **NEEDS YOU** are waiting for an answer from you, in the chat.
 
 To continue an interrupted run: `/agent-drover resume <run-id>`. Runs live in `/tmp` and disappear when the computer restarts; [set `DROVER_HOME`](docs/how-it-works.md#where-runs-are-kept) to keep them.
 

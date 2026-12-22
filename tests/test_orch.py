@@ -384,6 +384,13 @@ class OrchOffline(unittest.TestCase):
             self.assertIn(f"Read(/{orch.SKILL_DIR}/**)", allow)
             self.assertNotIn(f"Edit(/{orch.SKILL_DIR}/**)", allow)
 
+    def test_panel_card_of_a_runner_follows_its_exit_code(self):
+        st = self.state()
+        for rid, code in (("ok", "0"), ("bad", "1"), ("late", "timeout")):  # as written by collect_runner
+            st["runner_requests"][rid] = {"id": rid, "state": "done", "exit_code": code, "runner": None, "cmd": "x"}
+        keys = {i["id"]: i["key"] for i in panel.grid_items(panel.Analysis(st, [], 1.8e9, None))}
+        self.assertEqual((keys["ok"], keys["bad"], keys["late"]), ("done", "failed", "failed"))
+
     def test_review_node_depends_on_iteration(self):
         code, _, _ = run_cli("task", "add", self.run_dir, "--id", "R1", "--title", "Review", "--kind", "review",
                              "--profile", "code-reviewer", "--depends-on", "@iteration")
