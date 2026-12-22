@@ -20,8 +20,11 @@ from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "skills" / "agent-drover" / "scripts"))
+os.environ["DROVER_CONFIG"] = os.devnull + "/none"  # never read the developer's own configuration
 import orch  # noqa: E402
 import panel  # noqa: E402
+
+orch.load_config()
 
 
 def orch_ts(ts):
@@ -602,16 +605,6 @@ class RunLocationTests(unittest.TestCase):
             self.assertFalse(any("writable_roots" in a for a in orch.launch_args("plan-reviewer", "/r", None)))
             roots = [a for a in orch.launch_args("runner", "/r", None) if "writable_roots" in a]
             self.assertNotIn("/tmp/x", roots[0])
-
-    def test_code_reviewer_is_sol_medium(self):
-        p = orch.PROFILES["code-reviewer"]
-        self.assertEqual((p["model"], p["effort"]), ("gpt-6.1-sol", "medium"))
-
-    def test_plan_reviewer_effort_high(self):
-        self.assertEqual(orch.PROFILES["plan-reviewer"]["effort"], "high")
-
-    def test_gitignore_check_removed(self):
-        self.assertFalse(hasattr(orch, "cmd_gitignore_check"))
 
 
 class PanelRightColumnTests(unittest.TestCase):

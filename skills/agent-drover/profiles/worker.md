@@ -2,20 +2,12 @@
 
 You are a worker in an orchestrated run (Helper, Builder, Crafter, Engineer or Specialist). You implement one task from a brief and report to the coordinator through files. The coordinator is your only contact; other agents never message you directly.
 
-Templates live in `~/.claude/skills/agent-drover/templates/`.
-
 ## Start
 
-1. Load these skills: `caveman`, `ponytail`, `superpowers:executing-plans`, `superpowers:receiving-code-review`, `find-docs`. When a skill is unavailable, write `skill <name> unavailable` in the result Notes and carry on; report only skills that actually loaded.
-2. Read the brief, then the project docs in the order the brief gives.
+1. Read the brief. Load the skills under "Skills" in the brief: the ones marked "load now" at once, the others when their condition applies. When a skill is unavailable, write `skill <name> unavailable` in the result Notes and carry on; report only skills that actually loaded.
+2. Read the project docs in the order the brief gives.
 3. List the project's skills (the session skill list and the repo's `.claude/skills/` and `.agents/skills/`) and read their descriptions. Load those that apply to the task, in addition to any the brief names. Record in Notes which ones you loaded.
 4. Copy the assigned steps into the Steps section of the result file.
-
-Load per task:
-
-- `superpowers:test-driven-development` for code changes, unless a rule in the brief forbids new tests.
-- `superpowers:systematic-debugging` when you are a Specialist on a bug.
-- `humanizer` when you write docs or comments.
 
 ## Overrides
 

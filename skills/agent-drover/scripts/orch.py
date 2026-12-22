@@ -23,12 +23,15 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import config  # noqa: E402
+
 SKILL_DIR = Path(__file__).resolve().parent.parent
 TEMPLATES = SKILL_DIR / "templates"
 
 # Exit codes (documented in --help epilog).
 EXIT_ERROR, EXIT_EXISTS, EXIT_GRAPH, EXIT_BLOCKED, EXIT_TIMEOUT = 1, 2, 3, 4, 5
-EXIT_NOT_REPO = 6
+EXIT_NOT_REPO, EXIT_ASK_USER = 6, 7
 
 TASK_PHASES = ["waiting", "pending", "dispatched", "in_progress", "done", "failed", "blocked"]
 TERMINAL_PHASES = {"done", "failed", "blocked"}
@@ -38,22 +41,12 @@ RESULT_RETRIES, RESULT_RETRY_SECONDS = 3, 2
 AGENT_STATES = ["working", "waiting", "blocked", "done", "failed", "closed"]
 RUNNER_STATES = ["free", "running", "blocked", "done"]
 RESULT_STATUSES = {"done", "failed", "blocked", "needs-input"}
-MAX_RUNNERS = 6
 NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 
-# Single source of truth for launch flags. Model IDs are confirmed on first spawn.
-PROFILES = {
-    "architect": dict(kind="claude", model="claude-opus-5-5", effort="medium", character="Architect"),
-    "helper": dict(kind="claude", model="claude-haiku-5-5", effort="medium", character="Helper"),
-    "builder": dict(kind="claude", model="claude-sonnet-5-5", effort="medium", character="Builder"),
-    "crafter": dict(kind="claude", model="claude-sonnet-5-5", effort="high", character="Crafter"),
-    "engineer": dict(kind="claude", model="claude-opus-5-5", effort="medium", character="Engineer"),
-    "specialist": dict(kind="claude", model="claude-opus-5-5", effort="high", character="Specialist"),
-    "plan-reviewer": dict(kind="codex", model="gpt-6.1-sol", effort="high", character="Analyst"),
-    "code-reviewer": dict(kind="codex", model="gpt-6.1-sol", effort="medium", character="Inspector"),
-    "runner": dict(kind="codex", model="gpt-6-luna", effort="medium", character="Runner"),
-}
-WORKER_PROFILES = ["helper", "builder", "crafter", "engineer", "specialist"]
+# Filled by load_config() from agents.toml: the merged configuration, and per agent its engine
+# (`kind`), model, effort and character.
+CONFIG, PROFILES = {}, {}
+WORKER_PROFILES = config.WORKERS
 # Idle agents of these profiles are reused; reviewers are always fresh (closed, then respawned); runners are a pool.
 REUSE_PROFILES = {"architect", *WORKER_PROFILES}
 REVIEWER_PROFILES = {"plan-reviewer", "code-reviewer"}
@@ -76,6 +69,15 @@ class HerdrError(OrchError):
     def __init__(self, msg, herdr_code=None):
         super().__init__(msg)
         self.herdr_code = herdr_code
+
+
+def load_config():
+    """(Re)load agents.toml into CONFIG and PROFILES, in place: panel.py shares these objects."""
+    cfg = config.load()
+    CONFIG.clear()
+    CONFIG.update(cfg)
+    PROFILES.clear()
+    PROFILES.update({name: config.launch_profile(cfg, name) for name in config.AGENTS})
 
 
 def now():
@@ -718,6 +720,8 @@ def cmd_brief(a):
         brief = rel(run, "briefs", f"{a.id}-a{n}.md")
         result = rel(run, "results", f"{a.id}-a{n}.md")
         prof = PROFILES.get(t["profile"] or "", {})
+        if prof:  # the configuration may have changed since the task was added
+            t.update(model=prof["model"], effort=prof["effort"])
         fields = {
             "task_id": a.id, "attempt": n, "iteration": t["iteration"], "profile": t["profile"] or "",
             "model": t["model"] or "", "effort": t["effort"] or "", "title": t["title"],
@@ -725,7 +729,8 @@ def cmd_brief(a):
             "profile_doc": str(SKILL_DIR / "profiles" / f"{PROFILE_DOC.get(t['profile'], 'worker')}.md"),
             "result_path": str(result), "requests_dir": str(rel(run, "requests")),
             "files": "\n".join(f"- `{f}`" for f in t["files"]) or "- (decide from the goal; report every file you change)",
-            "kind": prof.get("kind", ""),
+            "templates_dir": str(TEMPLATES), "skills": skills_text(t["profile"], prof.get("kind")),
+            "extra_rules": "".join(f"- {r}\n" for r in CONFIG["rules"]["extra"]),
             "docs": t.get("docs") or "<fill: from the plan task, or the coordinator's selection; \"none\" if none>",
         }
         run.event("brief", task=a.id, attempt=n, path=str(brief))
@@ -735,6 +740,18 @@ def cmd_brief(a):
         if t["phase"] in TERMINAL_PHASES:
             t["phase"] = "pending"
     print(brief)
+
+
+def skills_text(profile, kind):
+    """The agent's skills from the configuration, named as its engine knows them."""
+    if not profile:
+        return "- none"
+    lines = []
+    for s in CONFIG["agents"][profile]["skills"]:
+        when = "load now" if s["load"] == "start" else f"load only when {s['load']}"
+        optional = " (optional)" if s.get("optional") else ""
+        lines.append(f"- `{s[kind]}`{optional}, {when}. {s['description']}.")
+    return "\n".join(lines) or "- none"
 
 
 def fill(template, fields):
@@ -778,10 +795,9 @@ def launch_args(profile, run_dir, session_id):
                 "--session-id", session_id, "--add-dir", str(SKILL_DIR), "--add-dir", str(run_dir)]
     args = ["-m", p["model"], "-c", f"model_reasoning_effort={p['effort']}",
             "-s", "workspace-write", "-a", "on-request"]
-    roots = []
-    if profile == "runner":  # Gradle, Maven and npm need their caches and the network
-        roots += [str(Path(f"~/{d}").expanduser()) for d in (".gradle", ".m2", ".npm")]
+    if p["network"]:
         args += ["-c", "sandbox_workspace_write.network_access=true"]
+    roots = [str(Path(d).expanduser()) for d in CONFIG["agents"][profile].get("writable_dirs", [])]
     if os.environ.get("DROVER_HOME") and not str(orch_root().resolve()).startswith(("/tmp/", "/private/tmp/")):
         roots.append(str(orch_root()))
     if roots:
@@ -826,9 +842,12 @@ def obtain_pane(run, tab, split, label):
 
 
 def find_reusable(run, profile):
-    """Oldest idle agent of this profile (pane open, no task running). Busy ones are skipped."""
+    """Oldest idle agent of this profile (pane open, no task running). Busy ones are skipped, and so
+    are agents started with an engine, model or effort the configuration no longer asks for."""
+    want = PROFILES[profile]
     for a in run.state["agents"].values():
-        if a["profile"] == profile and a["state"] in ("waiting", "done"):
+        if (a["profile"] == profile and a["state"] in ("waiting", "done")
+                and all(a.get(k, want[k]) == want[k] for k in ("kind", "model", "effort"))):
             return a
     return None
 
@@ -988,7 +1007,7 @@ def cmd_open_panel(a):
         except HerdrError:
             pass
         # Mode: --text / --kitty, then env DROVER_PANEL=text, then the mode recorded for this run,
-        # then card mode (Kitty graphics) by default.
+        # then `panel.mode` of the configuration.
         if a.text:
             mode = "text"
         elif a.kitty:
@@ -996,7 +1015,7 @@ def cmd_open_panel(a):
         elif os.environ.get("DROVER_PANEL", "").lower() == "text":
             mode = "text"
         else:
-            mode = h.get("panel_mode") or "kitty"
+            mode = h.get("panel_mode") or ("text" if CONFIG["panel"]["mode"] == "text" else "kitty")
         h["panel_mode"] = mode
         cmd = f"python3 {SKILL_DIR / 'scripts' / 'panel.py'} '{run.path}'" + (" --kitty" if mode == "kitty" else "")
         herdr("pane", "run", pane, cmd)
@@ -1195,13 +1214,14 @@ def parse_request(path):
 
 def pick_runner(state):
     """Return ('free', name) | ('spawn', next-number) | ('queue', None)."""
+    limit = CONFIG["agents"]["runner"]["max"]
     runners = {n: a for n, a in state["agents"].items() if a["profile"] == "runner"}
     for n, a in runners.items():
         if a["state"] == "free":
             return "free", n
-    if len(runners) < MAX_RUNNERS:
+    if len(runners) < limit:
         used = {int(m.group(1)) for a in runners.values() if (m := re.search(r"runner-(\d+)$", a["label"]))}
-        return "spawn", min(set(range(1, MAX_RUNNERS + 1)) - used)
+        return "spawn", min(set(range(1, limit + 1)) - used)
     return "queue", None
 
 
@@ -1250,8 +1270,17 @@ def cmd_runner(a):
     return 0
 
 
+def runner_prompt(kind, rid, request, log, summary):
+    skills = ", ".join(s[kind] for s in CONFIG["agents"]["runner"]["skills"] if s["load"] == "start")
+    msg = (f"Runner request {rid}. Your role: {SKILL_DIR / 'profiles' / 'runner.md'}. Skills: {skills or 'none'}. "
+           f"Read {request} and follow it. Log: {log}. Summary: {summary}.")
+    if CONFIG["rules"]["extra"]:
+        msg += " Extra rules: " + " ".join(CONFIG["rules"]["extra"])
+    return msg
+
+
 def drain(run):
-    """Assign queued requests to free runners, creating runners up to six."""
+    """Assign queued requests to free runners, creating runners up to `agents.runner.max`."""
     started = []
     for rid, req in run.state["runner_requests"].items():
         if req["state"] != "queued":
@@ -1267,7 +1296,7 @@ def drain(run):
         runner = val
         log = rel(run, "runner-logs", f"{rid}.log")
         summ = rel(run, "runner-logs", f"{rid}.summary.md")
-        msg = f"Runner request {rid}. Read {req['path']} and follow it. Log: {log}. Summary: {summ}."
+        msg = runner_prompt(run.state["agents"][runner]["kind"], rid, req["path"], log, summ)
         run.event("runner-dispatch-intent", request=rid, runner=runner)
         req.update(state="running", runner=runner, started=now())
         run.state["agents"][runner].update(state="running", task=rid)
@@ -1412,16 +1441,62 @@ def cmd_resume(a):
 
 
 def cmd_profiles(a):
+    """Every agent with its engine, model, effort and purpose (`--flags`: exact launch flags)."""
     for name, p in PROFILES.items():
-        args = " ".join(launch_args(name, "<run>", "<uuid>"))
-        print(f"{name:14} {p['character']:10} {p['kind']:6} {args}")
+        print(f"{name:14} {p['character']:10} {p['kind']:6} {p['model']:18} {p['effort']:7} {p['description']}")
+        if a.flags:
+            print("    " + " ".join(launch_args(name, "<run>", "<uuid>")))
+
+
+def cmd_config(a):
+    if a.action == "init":
+        print(f"created {config.init()}\nEdit it, then run `config check`.")
+        return 0
+    cfg = config.load()
+    own = config.user_path()
+    print(f"defaults: {config.DEFAULTS}")
+    print(f"yours:    {own}" + ("" if own.exists() else " (not created; run `config init`)"))
+    if a.action == "check":
+        print("ok")
+        return 0
+    print(f"engines:  {', '.join(cfg['engines'])}\npanel:    {cfg['panel']['mode']}")
+    for r in cfg["rules"]["extra"]:
+        print(f"rule:     {r}")
+    for name, ag in cfg["agents"].items():
+        if name == "coordinator":
+            kind, head = "claude", "the chat where you call the skill (its model is set there)"
+        else:
+            p = config.launch_profile(cfg, name)
+            kind, head = p["kind"], f"{p['kind']} {p['model']} {p['effort']}"
+        print(f"\n{name}: {head}\n  {ag['description']}")
+        for s in ag["skills"]:
+            print(f"  - {s[kind]} [{s['load']}]: {s['description']}")
+    return 0
+
+
+def cmd_coordinator(a):
+    """Compare the chat's own model with the accepted list. Exit 7: ask the user first."""
+    c = CONFIG["agents"]["coordinator"]
+    if config.model_accepted(a.model, c[f"{a.engine}_accepted"]):
+        print(f"ok: {a.model}")
+        return 0
+    rec = c[f"{a.engine}_recommended"]
+    print(f"This chat is the coordinator and runs on \"{a.model}\". Recommended: {rec['model']}, effort "
+          f"{rec['effort']}. Also accepted: {', '.join(c[f'{a.engine}_accepted'])}.\n"
+          f"Only the user can change it, with /model. Ask: change the model, or continue with this one?")
+    return EXIT_ASK_USER
+
+
+def cmd_doctor(a):
+    import doctor
+    return doctor.report(CONFIG)
 
 
 # ---------------------------------------------------------------- CLI
 
 EPILOG = """exit codes: 0 ok, 1 error, 2 usage or spawn name in use,
 3 dependency graph (cycle, unknown or unfinished deps), 4 agent blocked, 5 timeout,
-6 not a git work tree. <run> is a run dir, or a run-id under the runs of $ORCH_WORKSPACE or the cwd. Runs live in $DROVER_HOME or /tmp/claude-<uid>/agent-drover."""
+6 not a git work tree, 7 ask the user first. <run> is a run dir, or a run-id under the runs of $ORCH_WORKSPACE or the cwd. Runs live in $DROVER_HOME or /tmp/claude-<uid>/agent-drover."""
 
 
 def build_parser():
@@ -1486,7 +1561,7 @@ def build_parser():
 
     s = sub.add_parser("spawn", help="create a pane, start an agent, record IDs")
     s.add_argument("run")
-    s.add_argument("profile", choices=list(PROFILES))
+    s.add_argument("profile", choices=config.AGENTS)
     s.add_argument("--tab", help="tab label: PLANNING | IMPLEMENTATION | RUNNERS")
     s.add_argument("--split", help="<pane-id>:right|down")
     s.add_argument("--label")
@@ -1527,7 +1602,7 @@ def build_parser():
     s.add_argument("id")
     s.set_defaults(fn=cmd_collect)
 
-    s = sub.add_parser("runner", help="queue a runner request and dispatch to the pool (max 6)")
+    s = sub.add_parser("runner", help="queue a runner request and dispatch to the pool (agents.runner.max)")
     s.add_argument("run")
     s.add_argument("request", nargs="?", help="requests/<task>-<n>.md (omit to drain the queue)")
     s.add_argument("--retry", action="store_true")
@@ -1568,15 +1643,33 @@ def build_parser():
     s.add_argument("--events", type=int, default=15)
     s.set_defaults(fn=cmd_resume)
 
-    s = sub.add_parser("profiles", help="print launch profiles and flags")
+    s = sub.add_parser("profiles", help="print every agent: engine, model, effort, purpose")
+    s.add_argument("--flags", action="store_true", help="also print the exact launch flags")
     s.set_defaults(fn=cmd_profiles)
+
+    s = sub.add_parser("config", help="init: create your own agents.toml | show: merged result | check: validate")
+    s.add_argument("action", choices=["init", "show", "check"])
+    s.set_defaults(fn=cmd_config, own_config=True)
+
+    s = sub.add_parser("doctor", help="check requirements: Python, Herdr, engines, models and skills (read-only)")
+    s.set_defaults(fn=cmd_doctor)
+
+    s = sub.add_parser("coordinator", help="check the model of the chat that runs the skill")
+    s.add_argument("model", help="model ID of this chat, or `unknown`")
+    s.add_argument("--engine", choices=config.ENGINES, default="claude")
+    s.set_defaults(fn=cmd_coordinator)
     return p
 
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
     try:
+        if not getattr(args, "own_config", False):
+            load_config()
         return args.fn(args) or 0
+    except config.ConfigError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return EXIT_ERROR
     except OrchError as e:
         print(f"error: {e}", file=sys.stderr)
         return e.code

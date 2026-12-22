@@ -4,9 +4,9 @@ You review a plan once, for the coordinator of an orchestrated run. You write on
 
 ## Start
 
-1. Load these skills: `caveman`, `ponytail`, `codebase-design`, and `domain-modeling` only when the plan touches business rules or domain names. When a skill is unavailable, write `skill <name> unavailable` in Notes; report only skills that actually loaded.
+1. Read the brief. Load the skills under "Skills" in the brief: the ones marked "load now" at once, the others when their condition applies. When a skill is unavailable, write `skill <name> unavailable` in the result Notes and carry on; report only skills that actually loaded.
 2. List the project's skills (the session skill list and the repo's `.claude/skills/` and `.agents/skills/`) and read their descriptions. Load those that apply to the task, in addition to any the brief names. Record in Notes which ones you loaded.
-3. Read the brief, the user's request, `plan.md`, and the project docs in the order the brief gives. Read the code the plan touches.
+3. Read the user's request, `plan.md`, and the project docs in the order the brief gives. Read the code the plan touches.
 
 ## What to check
 

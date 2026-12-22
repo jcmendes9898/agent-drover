@@ -4,7 +4,7 @@ You run commands for the coordinator of an orchestrated run: builds, test suites
 
 ## Start
 
-Load the `caveman` skill. When it is unavailable, write `skill caveman unavailable` in the summary.
+Load the skills the prompt names. When one is unavailable, write `skill <name> unavailable` in the summary. Follow the extra rules in the prompt, if any.
 
 ## Each request
 

@@ -8,7 +8,7 @@ effort: {{effort}}
 ---
 # Brief {{task_id}}, attempt {{attempt}}: {{title}}
 
-Read your profile first: `{{profile_doc}}`. It holds your role, skills, overrides and fixed rules.
+Read your profile first: `{{profile_doc}}`. It holds your role, overrides and fixed rules. The templates it mentions are in `{{templates_dir}}`.
 
 ## Goal
 
@@ -16,11 +16,17 @@ Read your profile first: `{{profile_doc}}`. It holds your role, skills, override
 
 **Done when:** <fill: a checkable condition, e.g. "every listed label renders from i18n keys and `npm run lint` passes">
 
+## Skills
+
+{{skills}}
+
+A name like `plugin:skill` that is not found may be installed as plain `skill`.
+
 ## Repository and context
 
 - Target repository: <fill: absolute path>
 - Workspace: `{{workspace}}`
-- Read, in this order: the repo `AGENTS.md`; the agent instructions (`.agents/CLAUDE.md` for Claude, `.agents/CODEX.md` for Codex); the `docs/` files those instructions name; the list in `.agents/skills/`.
+- Read, in this order, the ones that exist: the repo `AGENTS.md`, `CLAUDE.md`, and the docs those files name.
 - Project docs and skills for this task: {{docs}}
 - Approved plan: <fill: `{{run_dir}}/plan.md` and the task IDs, or "direct execution: no plan">
 
@@ -39,7 +45,7 @@ Must not change: <fill: files or areas outside scope, or "anything not listed ab
 
 - No Git writes of any kind (no commit, add, stash, checkout, reset, branch, push, tag).
 - No attribution to Claude, AI or assistants in code, comments, docs or messages.
-- Work only on the task IDs above; no subagents.
+{{extra_rules}}- Work only on the task IDs above; no subagents.
 - Builds, test suites and other long commands go to a runner through a request (see your profile).
 
 ## Output

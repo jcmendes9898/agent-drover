@@ -32,10 +32,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from orch import PROFILES, deps_state, resolve_run, topo_order  # noqa: E402
+from orch import PROFILES, deps_state, load_config, resolve_run, topo_order  # noqa: E402
+from config import ConfigError  # noqa: E402
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets" / "pixel-art"
-CHARACTER = {k: v["character"] for k, v in PROFILES.items()}
 QUIET_SECONDS = 600
 ACTIVE_PHASES = ("dispatched", "in_progress")
 
@@ -125,7 +125,7 @@ def is_verify_node(t):
 
 
 def task_char(t):
-    return CHARACTER.get(t.get("profile") or "") or ("Runner" if is_verify_node(t) else "?")
+    return PROFILES.get(t.get("profile") or "", {}).get("character") or ("Runner" if is_verify_node(t) else "?")
 
 
 def task_tag(t, ag=None):
@@ -829,6 +829,10 @@ def main(argv=None):
                         "WezTerm). Not Apple Terminal.")
     p.add_argument("--interval", type=float, default=1.0, help="redraw seconds (clock and elapsed times)")
     a = p.parse_args(argv)
+    try:
+        load_config()
+    except ConfigError as e:
+        sys.exit(f"error: {e}")
     run = resolve_run(a.run)
     sprites = Sprites() if a.kitty else None
     if a.once:
