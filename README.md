@@ -69,17 +69,21 @@ To continue an interrupted run: `/agent-drover resume <run-id>`. Runs live in `/
 
 ## The crew
 
+In the recommended setup, **Claude Code plans and implements, while Codex reviews and runs the long tasks** (builds and tests, in the runners). The reviewer is then never from the same vendor as the author.
+
 | | Agent | What it does | Prefers | In Claude Code | In Codex |
 |---|---|---|---|---|---|
-| <img src="docs/images/architect.gif" width="72" alt="Architect"> | **architect**<br>Architect | Writes the plan and revises it after the review | Claude Code | `claude-opus-5-6` medium | `gpt-6.2-sol` medium |
-| <img src="docs/images/helper.gif" width="72" alt="Helper"> | **helper**<br>Helper | Labels, texts and small configs that are easy to verify | Claude Code | `claude-haiku-5-5` medium | `gpt-6-luna` medium |
-| <img src="docs/images/builder.gif" width="72" alt="Builder"> | **builder**<br>Builder | Bounded feature, or a fix with known cause and solution | Claude Code | `claude-sonnet-5-6` medium | `gpt-6.1-terra` medium |
-| <img src="docs/images/crafter.gif" width="72" alt="Crafter"> | **crafter**<br>Crafter | Several steps or edge cases, with the approach defined | Claude Code | `claude-sonnet-5-6` high | `gpt-6.1-terra` high |
-| <img src="docs/images/engineer.gif" width="72" alt="Engineer"> | **engineer**<br>Engineer | Several related rules or components, with a clear path | Claude Code | `claude-opus-5-6` medium | `gpt-6.2-sol` medium |
-| <img src="docs/images/specialist.gif" width="72" alt="Specialist"> | **specialist**<br>Specialist | Unknown cause, concurrency or a high-risk change | Claude Code | `claude-opus-5-6` high | `gpt-6.2-sol` high |
-| <img src="docs/images/analyst.gif" width="72" alt="Analyst"> | **plan-reviewer**<br>Analyst | Reviews the plan once | Codex | `claude-opus-5-6` high | `gpt-6.2-sol` high |
-| <img src="docs/images/inspector.gif" width="72" alt="Inspector"> | **code-reviewer**<br>Inspector | Reviews the code of an iteration once | Codex | `claude-opus-5-6` medium | `gpt-6.2-sol` medium |
-| <img src="docs/images/runner.gif" width="72" alt="Runner"> | **runner**<br>Runner | Runs builds, tests and other long commands | Codex | `claude-haiku-5-5` medium | `gpt-6-luna` medium |
+| <img src="docs/images/architect.gif" width="72" alt="Architect"> | **architect**<br>`PLANNING` | Writes the plan and revises it after the review | Claude Code | `claude-opus-5-6` medium | `gpt-6.2-sol` medium |
+| <img src="docs/images/analyst.gif" width="72" alt="Analyst"> | **plan-reviewer**<br>`PLANNING` | Reviews the plan once | Codex | `claude-opus-5-6` high | `gpt-6.2-sol` high |
+| <img src="docs/images/helper.gif" width="72" alt="Helper"> | **helper**<br>`IMPLEMENTATION` | Labels, texts and small configs that are easy to verify | Claude Code | `claude-haiku-5-5` medium | `gpt-6-luna` medium |
+| <img src="docs/images/builder.gif" width="72" alt="Builder"> | **builder**<br>`IMPLEMENTATION` | Bounded feature, or a fix with known cause and solution | Claude Code | `claude-sonnet-5-6` medium | `gpt-6.1-terra` medium |
+| <img src="docs/images/crafter.gif" width="72" alt="Crafter"> | **crafter**<br>`IMPLEMENTATION` | Several steps or edge cases, with the approach defined | Claude Code | `claude-sonnet-5-6` high | `gpt-6.1-terra` high |
+| <img src="docs/images/engineer.gif" width="72" alt="Engineer"> | **engineer**<br>`IMPLEMENTATION` | Several related rules or components, with a clear path | Claude Code | `claude-opus-5-6` medium | `gpt-6.2-sol` medium |
+| <img src="docs/images/specialist.gif" width="72" alt="Specialist"> | **specialist**<br>`IMPLEMENTATION` | Unknown cause, concurrency or a high-risk change | Claude Code | `claude-opus-5-6` high | `gpt-6.2-sol` high |
+| <img src="docs/images/inspector.gif" width="72" alt="Inspector"> | **code-reviewer**<br>`IMPLEMENTATION` | Reviews the code of an iteration once | Codex | `claude-opus-5-6` medium | `gpt-6.2-sol` medium |
+| <img src="docs/images/runner.gif" width="72" alt="Runner"> | **runner**<br>`RUNNERS` | Runs builds, tests and other long commands | Codex | `claude-haiku-5-5` medium | `gpt-6-luna` medium |
+
+Under each name is the Herdr tab where you find that agent. Your own chat and the `Team-Watch` panel are in the `CHAT` tab. In the panel, `plan-reviewer` appears as *Analyst* and `code-reviewer` as *Inspector*; the others keep their name.
 
 An agent runs in the engine it prefers. If you turn that engine off, it runs in the other one.
 

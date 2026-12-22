@@ -256,7 +256,9 @@ class DocumentationTests(unittest.TestCase):
         readme = (ROOT / "README.md").read_text()
         for name in config.AGENTS:
             a = self.cfg["agents"][name]
+            tab = {"architect": "PLANNING", "plan-reviewer": "PLANNING", "runner": "RUNNERS"}.get(name, "IMPLEMENTATION")
             row = next(line for line in readme.splitlines() if f"| **{name}**<br>" in line)
+            self.assertIn(f"| **{name}**<br>`{tab}` |", row)  # the Herdr tab the agent opens in
             for e in config.ENGINES:
                 self.assertIn(f"`{a[e]['model']}` {a[e]['effort']}", row)
 
