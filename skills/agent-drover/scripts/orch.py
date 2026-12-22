@@ -1217,11 +1217,11 @@ def pick_runner(state):
     limit = CONFIG["agents"]["runner"]["max"]
     runners = {n: a for n, a in state["agents"].items() if a["profile"] == "runner"}
     for n, a in runners.items():
-        if a["state"] == "free":
+        if a["state"] in ("free", "done"):
             return "free", n
-    if len(runners) < limit:
+    if sum(a["state"] == "running" for a in runners.values()) < limit:
         used = {int(m.group(1)) for a in runners.values() if (m := re.search(r"runner-(\d+)$", a["label"]))}
-        return "spawn", min(set(range(1, limit + 1)) - used)
+        return "spawn", min(set(range(1, len(used) + 2)) - used)
     return "queue", None
 
 

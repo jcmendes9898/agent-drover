@@ -316,6 +316,14 @@ class OrchOffline(unittest.TestCase):
         st["agents"]["runner-4"]["state"] = "blocked"
         self.assertEqual(orch.pick_runner(st), ("spawn", 2))
 
+    def test_runner_pool_ignores_closed_and_blocked_runners(self):
+        def pool(state):
+            return {"agents": {f"runner-{i:03d}": {"profile": "runner", "label": f"runner-{i:03d}", "state": state}
+                               for i in range(1, 7)}}
+        self.assertEqual(orch.pick_runner(pool("closed")), ("spawn", 7))
+        self.assertEqual(orch.pick_runner(pool("blocked")), ("spawn", 7))
+        self.assertEqual(orch.pick_runner(pool("done")), ("free", "runner-001"))  # pool closed, pane still open
+
     def test_review_node_depends_on_iteration(self):
         code, _, _ = run_cli("task", "add", self.run_dir, "--id", "R1", "--title", "Review", "--kind", "review",
                              "--profile", "code-reviewer", "--depends-on", "@iteration")
