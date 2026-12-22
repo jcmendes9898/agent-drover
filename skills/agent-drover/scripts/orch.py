@@ -844,7 +844,10 @@ def obtain_pane(run, tab, split, label):
         raise OrchError("pass --tab or --split")
     panes = st["herdr"]["tab_panes"].setdefault(tab, [])
     if tab not in st["herdr"]["tabs"]:
-        res = herdr("tab", "create", "--label", tab, "--cwd", ws, "--no-focus")
+        # Without --workspace, Herdr uses the one in focus, which may belong to another project.
+        own = os.environ.get("HERDR_WORKSPACE_ID")
+        res = herdr("tab", "create", "--label", tab, "--cwd", ws, "--no-focus",
+                    *(["--workspace", own] if own else []))
         r = res.get("result", res)
         st["herdr"]["tabs"][tab] = find_key(r.get("tab", r), ["tab_id"])
         pane = find_key(r.get("root_pane", r), ["pane_id"])

@@ -360,6 +360,12 @@ class OrchOffline(unittest.TestCase):
         self.assertNotIn("T4", self.ready())
         self.assertEqual(self.state()["tasks"]["T4"]["phase"], "waiting")
 
+    def test_agent_tabs_open_in_the_coordinator_workspace(self):
+        with mock.patch.dict(os.environ, {"HERDR_WORKSPACE_ID": "w7"}):
+            _, calls = self.spawn_cli("builder")
+        create = [c for c in calls if c[:2] == ("tab", "create")][0]
+        self.assertEqual(create[create.index("--workspace") + 1], "w7")
+
     def test_review_node_depends_on_iteration(self):
         code, _, _ = run_cli("task", "add", self.run_dir, "--id", "R1", "--title", "Review", "--kind", "review",
                              "--profile", "code-reviewer", "--depends-on", "@iteration")
