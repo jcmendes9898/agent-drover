@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -1017,7 +1018,8 @@ def cmd_open_panel(a):
         else:
             mode = h.get("panel_mode") or ("text" if CONFIG["panel"]["mode"] == "text" else "kitty")
         h["panel_mode"] = mode
-        cmd = f"python3 {SKILL_DIR / 'scripts' / 'panel.py'} '{run.path}'" + (" --kitty" if mode == "kitty" else "")
+        cmd = shlex.join(["python3", str(SKILL_DIR / "scripts" / "panel.py"), str(run.path)]
+                         + (["--kitty"] if mode == "kitty" else []))
         herdr("pane", "run", pane, cmd)
         run.event("panel-open", pane=pane, mode=mode)
     print(pane)

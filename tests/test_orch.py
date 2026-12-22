@@ -9,6 +9,7 @@ import io
 import json
 import re
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -323,6 +324,11 @@ class OrchOffline(unittest.TestCase):
         self.assertEqual(orch.pick_runner(pool("closed")), ("spawn", 7))
         self.assertEqual(orch.pick_runner(pool("blocked")), ("spawn", 7))
         self.assertEqual(orch.pick_runner(pool("done")), ("free", "runner-001"))  # pool closed, pane still open
+
+    def test_open_panel_quotes_paths_with_spaces(self):
+        with mock.patch.object(orch, "SKILL_DIR", Path("/a b/it's")):
+            cmd = self.open_panel_cmd()
+        self.assertEqual(shlex.split(cmd)[:3], ["python3", "/a b/it's/scripts/panel.py", str(self.run_dir.resolve())])
 
     def test_review_node_depends_on_iteration(self):
         code, _, _ = run_cli("task", "add", self.run_dir, "--id", "R1", "--title", "Review", "--kind", "review",
