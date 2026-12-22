@@ -259,8 +259,11 @@ def classify_blocker(text):
 def read_agent(target, lines=60):
     try:
         out = herdr("agent", "read", target, "--source", "recent-unwrapped", "--lines", str(lines))
-    except HerdrError as e:
-        return f"(could not read pane: {e})"
+    except HerdrError:  # a blocked full-screen agent only allows the visible part
+        try:
+            out = herdr("agent", "read", target, "--source", "visible")
+        except HerdrError as e:
+            return f"(could not read pane: {e})"
     return find_key(out, ["text", "content", "output"]) or json.dumps(out)
 
 

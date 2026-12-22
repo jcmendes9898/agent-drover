@@ -366,6 +366,14 @@ class OrchOffline(unittest.TestCase):
         create = [c for c in calls if c[:2] == ("tab", "create")][0]
         self.assertEqual(create[create.index("--workspace") + 1], "w7")
 
+    def test_blocked_pane_is_read_from_the_visible_screen(self):
+        def fake(*a, **k):
+            if "visible" in a:
+                return {"text": "Trust this folder? Your trust decision will be saved."}
+            raise orch.HerdrError("cannot read 60 lines while x is blocked", "agent_not_idle")
+        with mock.patch.object(orch, "herdr", side_effect=fake):
+            self.assertEqual(orch.classify_blocker(orch.read_agent("x")), "trust")
+
     def test_review_node_depends_on_iteration(self):
         code, _, _ = run_cli("task", "add", self.run_dir, "--id", "R1", "--title", "Review", "--kind", "review",
                              "--profile", "code-reviewer", "--depends-on", "@iteration")
