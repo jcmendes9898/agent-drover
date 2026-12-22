@@ -19,13 +19,14 @@ You can also skip the plan and go straight to execution. Agents never write to G
 
 ## The coordinator is your chat
 
-**The coordinator is the chat where you call the skill.** It is not an extra agent: it is the conversation in which you type `/agent-drover`, and the only one you write to.
+**The coordinator is the chat where you call the skill.** It is not an extra agent: it is the conversation in which you type `/agent-drover` (Claude Code) or `$agent-drover` (Codex), and the only one you write to.
 
 That means the skill cannot choose its model. It uses whatever that chat is already using, so pick the model before you start, with `/model`:
 
 | Chat | Recommended | Also fine | Asks you first |
 |---|---|---|---|
 | Claude Code | Sonnet 5.6, effort high | Opus 5.6 | Haiku, and any model not listed in the configuration |
+| Codex | gpt-6.1-terra, effort high | gpt-6.2-sol | gpt-6-luna, and any model not listed in the configuration |
 
 Every other agent is started by the skill with the model set in the [configuration](#configuration).
 
@@ -34,23 +35,27 @@ Every other agent is started by the skill with the model set in the [configurati
 | Requirement | Why |
 |---|---|
 | [Herdr](https://herdr.dev) (tested with 0.9.5) | Opens and controls the panes. The chat must run **inside** a Herdr pane. |
-| [Claude Code](https://code.claude.com/docs), signed in | Runs the coordinator, and the agents set to Claude. |
-| [Codex CLI](https://github.com/openai/codex), signed in | Runs the agents set to Codex. Not needed if you turn Codex off. |
+| [Claude Code](https://code.claude.com/docs), signed in | Runs the agents set to Claude, and the chat if you start it there. Not needed if you turn Claude off and use a Codex chat. |
+| [Codex CLI](https://github.com/openai/codex), signed in | Runs the agents set to Codex, and the chat if you start it there. Not needed if you turn Codex off and use a Claude Code chat. |
 | Python 3.11 or newer | Runs the scripts. No packages to install. macOS ships 3.9, which is too old. |
 | [Ghostty](https://ghostty.org), [Kitty](https://sw.kovidgoyal.net/kitty/) or [WezTerm](https://wezterm.org) | Only for the animated characters. They use the Kitty graphics protocol, which Apple Terminal does not support. Any other terminal works with the [text panel](#the-panel-shows-strange-characters). |
 | [The skills below](#skills-each-agent-uses) | Agents still work when one is missing, but less well. |
 
 ## Install
 
+Install it for the tool you will chat in, or for both:
+
 ```
 npx skills add jcmendes9898/agent-drover -g -a claude-code
+npx skills add jcmendes9898/agent-drover -g -a codex
 ```
 
-Then, inside Herdr, open Claude Code in your project and type:
+Then, inside Herdr, open that tool in your project and call the skill:
 
-```
-/agent-drover
-```
+| Chat | Start | Resume |
+|---|---|---|
+| Claude Code | `/agent-drover` | `/agent-drover resume <run-id>` |
+| Codex | `$agent-drover` | `$agent-drover resume <run-id>` |
 
 It checks your setup before it starts, and prints the install command of anything that is missing.
 
@@ -60,12 +65,27 @@ Update with `npx skills update -g`. Your configuration is kept: it lives outside
 
 1. Open Ghostty (or another supported terminal) and start `herdr`.
 2. In a pane, go to your project. The first time in a project, start `claude` and `codex` there once each, answer *"Trust this folder?"*, and leave. Otherwise every new agent stops at that question. The skill never answers it for you.
-3. Start `claude`.
-4. Type `/agent-drover`, then your request, for example: *"Add a CSV export to the orders page. Plan first."*
+3. Start `claude` or `codex`. This chat is the coordinator.
+4. Type `/agent-drover` (`$agent-drover` in Codex), then your request, for example: *"Add a CSV export to the orders page. Plan first."*
 5. Read the plan and approve it, or ask for changes.
 6. Follow the work in the `Team-Watch` panel. Cards under **NEEDS YOU** are waiting for an answer from you, in the chat.
 
-To continue an interrupted run: `/agent-drover resume <run-id>`. Runs live in `/tmp` and disappear when the computer restarts; [set `DROVER_HOME`](docs/how-it-works.md#where-runs-are-kept) to keep them.
+To continue an interrupted run, resume it with its run ID, from either tool. Runs live in `/tmp` and disappear when the computer restarts; [set `DROVER_HOME`](docs/how-it-works.md#where-runs-are-kept) to keep them.
+
+### If your chat is Codex
+
+Codex runs commands in a sandbox that blocks Herdr. The coordinator therefore asks to run one script, `orch.py`, outside it. Everything else it does stays in the sandbox. Approve the request when it appears, or allow that script once and for all in `~/.codex/rules/default.rules`, with your own user name in the path:
+
+```
+prefix_rule(
+    pattern = ["python3", "/Users/you/.agents/skills/agent-drover/scripts/orch.py"],
+    decision = "allow",
+)
+```
+
+Know what you are allowing: that script opens panes and starts agents, and those are not limited by the sandbox of your chat.
+
+When an agent finishes, a message that starts with `$agent-drover Run ...` appears in your chat. The skill sends it to wake the coordinator up. It waits while you have text in the input box, so your draft is neither sent nor lost: send or clear the draft to let the run go on. If you start typing in the same instant that a message arrives, the two can still end up together.
 
 ## The crew
 
@@ -144,15 +164,17 @@ Everything about the agents is in one file. Create your own copy and edit it:
 python3 ~/.claude/skills/agent-drover/scripts/orch.py config init
 ```
 
+(With the Codex installation the folder is `~/.agents/skills/agent-drover`. Both use the same configuration file.)
+
 This writes `~/.config/agent-drover/agents.toml`, with every agent written out in full and commented.
 
-**Only Claude Code**
+**Only Claude Code** (start the chat in Claude Code)
 
 ```toml
 engines = ["claude"]
 ```
 
-**Only Codex for the agents** (the chat itself is still Claude Code)
+**Only Codex** (start the chat in Codex too, and Claude Code is not needed)
 
 ```toml
 engines = ["codex"]
@@ -202,6 +224,14 @@ Start `herdr` first and open the chat in one of its panes.
 
 Look at its pane: it is usually asking for permission, for a login, or to trust the folder. Answer there and tell the coordinator to continue.
 
+### The run stopped moving in a Codex chat
+
+Check the input box: a message from the skill waits for as long as there is unsent text in it. If the box is empty, call `$agent-drover resume <run-id>`.
+
+### "Operation not permitted" in a Codex chat
+
+The script ran inside the sandbox. [Approve it](#if-your-chat-is-codex) to run outside.
+
 ### Check everything again
 
 ```
@@ -213,7 +243,7 @@ python3 ~/.claude/skills/agent-drover/scripts/orch.py doctor
 ```
 git clone https://github.com/jcmendes9898/agent-drover
 ln -s "$PWD/agent-drover/skills/agent-drover" ~/.claude/skills/agent-drover
-python3 tests/test_orch.py & python3 tests/test_config.py & wait
+python3 tests/test_orch.py & python3 tests/test_config.py & python3 tests/test_notify.py & wait
 ```
 
 The tests need neither Herdr nor any agent. How it works inside: [docs/how-it-works.md](docs/how-it-works.md).

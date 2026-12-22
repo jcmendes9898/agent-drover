@@ -8,7 +8,7 @@
 | `agents.toml` | Agents, engines, models and skills. |
 | `profiles/` | The role and rules of each kind of agent. |
 | `templates/` | The format of plans, briefs, results and requests. |
-| `references/` | Details the coordinator reads when it needs them. |
+| `references/` | Details the coordinator reads when it needs them, with one file for each engine it can run in. |
 | `scripts/orch.py` | Keeps the state of the run and talks to Herdr. |
 | `scripts/panel.py` | Draws the `Team-Watch` panel. It only reads. |
 | `scripts/config.py`, `scripts/doctor.py` | Configuration and setup check. |
@@ -27,6 +27,12 @@
 Through files, not through the terminal. The coordinator writes a *brief*; the agent works and writes a *result*. A task only counts as done when its result file says so, never because a terminal went quiet.
 
 Long commands go to *runners*, so workers do not sit waiting for a build. A command that is not safe to repeat is never run again without asking you.
+
+## How the coordinator knows an agent finished
+
+In Claude Code, a watcher runs as a background command and wakes the chat when it ends.
+
+Codex has no such wake-up. There, `orch watch --notify` starts a small process that waits for the agent and then writes a message into the chat through Herdr. It sends only when the chat is idle and the input box was seen empty twice in a row, and it sends each outcome once. If the chat was closed, the message stays in the run and `resume` shows it.
 
 ## Where runs are kept
 
