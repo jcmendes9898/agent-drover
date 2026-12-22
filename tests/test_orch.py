@@ -341,6 +341,18 @@ class OrchOffline(unittest.TestCase):
         self.assertEqual((code, out), (0, "T1.ts\n"), err)
         self.assertIn("no Git", err)
 
+    def test_plan_import_needs_approval_of_the_same_text(self):
+        plan = self.run_dir / "plan.md"
+        plan.write_text("### A1: x\n- profile: builder\n")
+        code, _, err = run_cli("task", "import", self.run_dir, plan)
+        self.assertEqual(code, 1)
+        self.assertIn("not approved", err)
+        run_cli("run", self.run_dir, "--approve-plan")
+        plan.write_text("### A1: changed\n- profile: builder\n")
+        self.assertIn("changed after", run_cli("task", "import", self.run_dir, plan)[2])
+        run_cli("run", self.run_dir, "--approve-plan")
+        self.assertEqual(run_cli("task", "import", self.run_dir, plan)[0], 0)
+
     def test_review_node_depends_on_iteration(self):
         code, _, _ = run_cli("task", "add", self.run_dir, "--id", "R1", "--title", "Review", "--kind", "review",
                              "--profile", "code-reviewer", "--depends-on", "@iteration")

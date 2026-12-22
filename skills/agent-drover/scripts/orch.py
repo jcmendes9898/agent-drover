@@ -644,6 +644,11 @@ def cmd_task_import(a):
         raise OrchError("no `### <id>: <title>` task blocks found")
     with run.locked():
         st = run.state
+        if st["mode"] == "plan" or Path(a.plan).resolve() == rel(run, "plan.md").resolve():
+            if not st["plan_sha256"]:
+                raise OrchError("this plan is not approved: show it to the user, then `run --approve-plan`")
+            if hashlib.sha256(Path(a.plan).read_bytes()).hexdigest() != st["plan_sha256"]:
+                raise OrchError("this plan changed after the user approved it: show it again, then `run --approve-plan`")
         trial = dict(st["tasks"])
         new = {}
         for p in parsed:
